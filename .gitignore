@@ -1,0 +1,10 @@
+.vscode/mcp.json
+.agents/mcp_config.json
+server/.env
+node_modules
+config.env
+dist/
+build/
+*.log
+.DS_Store
+Thumbs.db
