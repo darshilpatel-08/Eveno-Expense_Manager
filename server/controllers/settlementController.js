@@ -1,11 +1,26 @@
 import { Expense } from '../models/Expense.js';
-import { Room } from '../models/Room.js';
 import { Settlement } from '../models/Settlement.js';
 import { AppError } from '../utils/AppError.js';
 import { formatMoney, fromMinorUnits, toMinorUnits } from '../utils/money.js';
-import { computeBalances, simplifyDebts } from '../utils/settlement.js';
+import {
+    computeBalances,
+    simplifyDebts,
+    simplifyDebtsOptimal,
+} from '../utils/settlement.js';
 
-function buildWhatsappSummary(room, memberBalances, transfers) {
+function buildUpiPayLink(upiId, name, amount, currency, roomName) {
+    if (!upiId || currency !== 'INR') return '';
+    const params = new URLSearchParams({
+        pa: upiId,
+        pn: name,
+        am: Number(amount).toFixed(2),
+        cu: 'INR',
+        tn: `Eveno — ${roomName}`,
+    });
+    return `upi://pay?${params.toString()}`;
+}
+
+function buildWhatsappSummary(room, memberBalances, transfers, optimization) {
     const lines = [`Eveno Summary — ${room.name}`, ''];
 
     lines.push('Balances:');
@@ -21,7 +36,11 @@ function buildWhatsappSummary(room, memberBalances, transfers) {
     }
 
     lines.push('');
-    lines.push('Suggested Settlements:');
+    const savedNote =
+        optimization?.transactionsSaved > 0
+            ? ` (saved ${optimization.transactionsSaved} transfer${optimization.transactionsSaved === 1 ? '' : 's'})`
+            : '';
+    lines.push(`Suggested Settlements (${transfers.length}${savedNote}):`);
     if (transfers.length === 0) {
         lines.push('- Everyone is settled up!');
     } else {
@@ -35,12 +54,8 @@ function buildWhatsappSummary(room, memberBalances, transfers) {
 }
 
 export async function getBalances(req, res) {
-    const { roomId } = req.params;
-
-    const room = await Room.findById(roomId);
-    if (!room) {
-        throw new AppError('Room not found', 404);
-    }
+    const room = req.room;
+    const mode = req.query?.mode === 'greedy' ? 'greedy' : 'optimal';
 
     const [expenses, settlements] = await Promise.all([
         Expense.find({ roomId: room._id }),
@@ -63,24 +78,55 @@ export async function getBalances(req, res) {
     });
 
     const netSum = memberBalances.reduce((acc, entry) => acc + entry.netBaseAmount, 0);
-    const rawTransfers = simplifyDebts(balanceMap);
+    const pendingSettlementsCount = settlements.filter((s) => s.status === 'pending').length;
+
+    let rawTransfers;
+    let optimization;
+
+    if (mode === 'greedy') {
+        rawTransfers = simplifyDebts(balanceMap);
+        optimization = {
+            algorithm: 'greedy',
+            transactionCount: rawTransfers.length,
+            greedyTransactionCount: rawTransfers.length,
+            transactionsSaved: 0,
+        };
+    } else {
+        const opt = simplifyDebtsOptimal(balanceMap);
+        rawTransfers = opt.transfers;
+        optimization = {
+            algorithm: opt.algorithm,
+            transactionCount: opt.transactionCount,
+            greedyTransactionCount: opt.greedyTransactionCount,
+            transactionsSaved: opt.transactionsSaved,
+        };
+    }
 
     const simplifiedSettlements = rawTransfers.map((transfer) => {
         const fromMember = memberById.get(transfer.fromMemberId);
         const toMember = memberById.get(transfer.toMemberId);
+        const amount = fromMinorUnits(transfer.baseAmount, room.currency);
+        const toUpiId = toMember?.upiId || '';
+        const toName = toMember?.name || 'Unknown Member';
         return {
             fromMemberId: transfer.fromMemberId,
             fromName: fromMember?.name || 'Unknown Member',
             toMemberId: transfer.toMemberId,
-            toName: toMember?.name || 'Unknown Member',
-            toUpiId: toMember?.upiId || '',
+            toName,
+            toUpiId,
             baseAmount: transfer.baseAmount,
-            amount: fromMinorUnits(transfer.baseAmount, room.currency),
+            amount,
             formattedAmount: formatMoney(transfer.baseAmount, room.currency),
+            upiPayLink: buildUpiPayLink(toUpiId, toName, amount, room.currency, room.name),
         };
     });
 
-    const whatsappSummary = buildWhatsappSummary(room, memberBalances, simplifiedSettlements);
+    const whatsappSummary = buildWhatsappSummary(
+        room,
+        memberBalances,
+        simplifiedSettlements,
+        optimization,
+    );
 
     res.status(200).json({
         status: 'success',
@@ -90,21 +136,20 @@ export async function getBalances(req, res) {
             currency: room.currency,
             zeroSumCheck: netSum === 0,
             netSum,
+            pendingSettlementsCount,
+            hasPendingSettlements: pendingSettlementsCount > 0,
+            optimization,
             balances: memberBalances,
             settlements: simplifiedSettlements,
+            transfers: simplifiedSettlements,
             whatsappSummary,
         },
     });
 }
 
 export async function createSettlement(req, res) {
-    const { roomId } = req.params;
+    const room = req.room;
     const { fromMemberId, toMemberId, amount, status = 'completed', note = '' } = req.body || {};
-
-    const room = await Room.findById(roomId);
-    if (!room) {
-        throw new AppError('Room not found', 404);
-    }
 
     if (!fromMemberId || !toMemberId) {
         throw new AppError('fromMemberId and toMemberId are required', 400);
@@ -152,10 +197,11 @@ export async function createSettlement(req, res) {
 }
 
 export async function updateSettlement(req, res) {
-    const { roomId, settlementId } = req.params;
+    const room = req.room;
+    const { settlementId } = req.params;
     const { status, note } = req.body || {};
 
-    const settlement = await Settlement.findOne({ _id: settlementId, roomId });
+    const settlement = await Settlement.findOne({ _id: settlementId, roomId: room._id });
     if (!settlement) {
         throw new AppError('Settlement not found in this room', 404);
     }

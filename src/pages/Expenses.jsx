@@ -1,75 +1,56 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Filter, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { Filter, Pencil, ReceiptText, Repeat, RotateCcw, Trash2 } from 'lucide-react';
 import {
-  CATEGORIES,
-  CATEGORY_MAP,
   formatFullDate,
-  formatMoney,
-  getExpenseDisplayStatus,
+  formatMinorMoney,
 } from '../store/constants.js';
 
 export default function Expenses({
   expenses,
-  groups,
-  groupMap,
-  currency,
+  rooms,
   searchQuery,
-  onToggleSettled,
   onEditExpense,
   onDeleteExpense,
   onOpenAddExpense,
 }) {
   const [filterOpen, setFilterOpen] = useState(false);
-  const [groupFilter, setGroupFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [roomFilter, setRoomFilter] = useState('all');
+  const [splitFilter, setSplitFilter] = useState('all');
   const [sortBy, setSortBy] = useState('date-desc');
 
   const q = searchQuery.trim().toLowerCase();
   const activeFilters =
-    (groupFilter !== 'all' ? 1 : 0) +
-    (statusFilter !== 'all' ? 1 : 0) +
-    (categoryFilter !== 'all' ? 1 : 0) +
+    (roomFilter !== 'all' ? 1 : 0) +
+    (splitFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'date-desc' ? 1 : 0);
 
   const filteredRows = useMemo(() => {
     const rows = expenses.filter((exp) => {
-      if (groupFilter !== 'all' && exp.groupId !== groupFilter) return false;
-      if (categoryFilter !== 'all' && exp.category !== categoryFilter) return false;
-      if (statusFilter !== 'all') {
-        const display = getExpenseDisplayStatus(exp);
-        if (statusFilter === 'settled' && exp.status !== 'settled') return false;
-        if (statusFilter === 'pending' && exp.status !== 'pending') return false;
-        if (statusFilter === 'you-owe' && display.key !== 'you-owe') return false;
-        if (statusFilter === 'owed-to-you' && display.key !== 'owed-to-you') return false;
-      }
+      if (roomFilter !== 'all' && exp.roomId !== roomFilter) return false;
+      if (splitFilter !== 'all' && exp.splitType !== splitFilter) return false;
       if (q) {
-        const groupName = groupMap[exp.groupId]?.name || '';
-        const catLabel = CATEGORY_MAP[exp.category]?.label || '';
-        const matches =
-          exp.name.toLowerCase().includes(q) ||
-          groupName.toLowerCase().includes(q) ||
-          exp.paidBy.toLowerCase().includes(q) ||
-          catLabel.toLowerCase().includes(q);
-        if (!matches) return false;
+        return (
+          exp.title.toLowerCase().includes(q) ||
+          exp.roomName.toLowerCase().includes(q) ||
+          exp.paidByName.toLowerCase().includes(q)
+        );
       }
       return true;
     });
 
     rows.sort((a, b) => {
-      if (sortBy === 'date-asc') return (a.date || '').localeCompare(b.date || '');
-      if (sortBy === 'amount-desc') return b.amount - a.amount;
-      if (sortBy === 'amount-asc') return a.amount - b.amount;
-      return (b.date || '').localeCompare(a.date || '');
+      if (sortBy === 'date-asc') return new Date(a.createdAt) - new Date(b.createdAt);
+      if (sortBy === 'amount-desc') return b.totalBaseAmount - a.totalBaseAmount;
+      if (sortBy === 'amount-asc') return a.totalBaseAmount - b.totalBaseAmount;
+      return new Date(b.createdAt) - new Date(a.createdAt);
     });
 
     return rows;
-  }, [expenses, groupMap, groupFilter, statusFilter, categoryFilter, sortBy, q]);
+  }, [expenses, roomFilter, splitFilter, sortBy, q]);
 
   const resetFilters = () => {
-    setGroupFilter('all');
-    setStatusFilter('all');
-    setCategoryFilter('all');
+    setRoomFilter('all');
+    setSplitFilter('all');
     setSortBy('date-desc');
   };
 
@@ -82,50 +63,36 @@ export default function Expenses({
             Showing {filteredRows.length} of {expenses.length} expense{expenses.length === 1 ? '' : 's'}
           </p>
         </div>
-        <div className="header-actions">
-          <button
-            className={`secondary-button ${filterOpen || activeFilters > 0 ? 'is-active' : ''}`}
-            type="button"
-            onClick={() => setFilterOpen((prev) => !prev)}
-          >
-            <Filter size={16} />
-            Filter{activeFilters > 0 ? ` (${activeFilters})` : ''}
-          </button>
-        </div>
+        <button
+          className={`secondary-button ${filterOpen || activeFilters > 0 ? 'is-active' : ''}`}
+          type="button"
+          onClick={() => setFilterOpen((prev) => !prev)}
+        >
+          <Filter size={16} />
+          Filter{activeFilters > 0 ? ` (${activeFilters})` : ''}
+        </button>
       </div>
 
       {filterOpen && (
         <div className="filter-bar">
           <label>
-            Group
-            <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)}>
-              <option value="all">All groups</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
+            Room
+            <select value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)}>
+              <option value="all">All rooms</option>
+              {rooms.map((r) => (
+                <option key={r._id} value={r._id}>
+                  {r.name}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Status
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="all">All statuses</option>
-              <option value="you-owe">You owe</option>
-              <option value="owed-to-you">Owed to you</option>
-              <option value="pending">Pending</option>
-              <option value="settled">Settled</option>
-            </select>
-          </label>
-          <label>
-            Category
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-              <option value="all">All categories</option>
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
+            Split type
+            <select value={splitFilter} onChange={(e) => setSplitFilter(e.target.value)}>
+              <option value="all">All splits</option>
+              <option value="equal">Equal</option>
+              <option value="percentage">Percentage</option>
+              <option value="exact">Custom exact</option>
             </select>
           </label>
           <label>
@@ -150,7 +117,7 @@ export default function Expenses({
           <div className="empty-state">
             <p>
               {expenses.length === 0
-                ? 'No expenses yet. Add your first shared expense.'
+                ? 'No expenses yet. Create a room and add your first expense.'
                 : 'No expenses match your current search or filters.'}
             </p>
             {expenses.length === 0 ? (
@@ -170,75 +137,72 @@ export default function Expenses({
             <thead>
               <tr>
                 <th>Expense</th>
-                <th>Group</th>
+                <th>Room</th>
                 <th>Date</th>
                 <th>Paid by</th>
                 <th className="align-right">Amount</th>
-                <th className="align-right">Status</th>
+                <th className="align-right">Split</th>
                 <th className="align-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filteredRows.map((exp) => {
-                const cat = CATEGORY_MAP[exp.category] || CATEGORY_MAP.other;
-                const Icon = cat.icon;
-                const groupName = groupMap[exp.groupId]?.name || 'Unassigned';
-                const statusInfo = getExpenseDisplayStatus(exp);
-                const isSettled = exp.status === 'settled';
-                return (
-                  <tr key={exp.id}>
-                    <td>
-                      <div className="expense-name">
-                        <span className="expense-icon">
-                          <Icon size={18} />
+              {filteredRows.map((exp) => (
+                <tr key={exp._id}>
+                  <td>
+                    <div className="expense-name">
+                      <span className="expense-icon">
+                        <ReceiptText size={18} />
+                      </span>
+                      <div>
+                        <strong>
+                          {exp.title}
+                          {exp.recurringBillId && (
+                            <span className="recurring-badge">
+                              <Repeat size={10} /> Recurring
+                            </span>
+                          )}
+                        </strong>
+                        <span>
+                          {exp.editHistory?.length
+                            ? `Edited ${exp.editHistory.length}×`
+                            : `${exp.splits?.length || 0} participants`}
                         </span>
-                        <div>
-                          <strong>{exp.name}</strong>
-                          <span>{cat.label}</span>
-                        </div>
                       </div>
-                    </td>
-                    <td>{groupName}</td>
-                    <td>{formatFullDate(exp.date)}</td>
-                    <td>{exp.paidBy}</td>
-                    <td className="align-right amount">{formatMoney(exp.amount, currency)}</td>
-                    <td className="align-right">
-                      <span className={`status ${statusInfo.className}`}>{statusInfo.label}</span>
-                    </td>
-                    <td className="align-right">
-                      <div className="row-actions">
-                        <button
-                          className={`icon-action ${isSettled ? 'is-settled' : ''}`}
-                          type="button"
-                          title={isSettled ? 'Reopen expense' : 'Mark as settled'}
-                          aria-label={isSettled ? `Reopen ${exp.name}` : `Settle ${exp.name}`}
-                          onClick={() => onToggleSettled(exp.id)}
-                        >
-                          <CheckCircle2 size={16} />
-                        </button>
-                        <button
-                          className="icon-action"
-                          type="button"
-                          title="Edit expense"
-                          aria-label={`Edit ${exp.name}`}
-                          onClick={() => onEditExpense(exp)}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          className="icon-action danger"
-                          type="button"
-                          title="Delete expense"
-                          aria-label={`Delete ${exp.name}`}
-                          onClick={() => onDeleteExpense(exp.id)}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                    </div>
+                  </td>
+                  <td>{exp.roomName}</td>
+                  <td>{formatFullDate(exp.date || exp.createdAt)}</td>
+                  <td>{exp.paidByName}</td>
+                  <td className="align-right amount">
+                    {formatMinorMoney(exp.totalBaseAmount, exp.currency)}
+                  </td>
+                  <td className="align-right">
+                    <span className="status pending">{exp.splitType}</span>
+                  </td>
+                  <td className="align-right">
+                    <div className="row-actions">
+                      <button
+                        className="icon-action"
+                        type="button"
+                        title="Edit expense"
+                        aria-label={`Edit ${exp.title}`}
+                        onClick={() => onEditExpense(exp)}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        className="icon-action danger"
+                        type="button"
+                        title="Delete expense"
+                        aria-label={`Delete ${exp.title}`}
+                        onClick={() => onDeleteExpense(exp.roomId, exp._id)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}

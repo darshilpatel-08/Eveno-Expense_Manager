@@ -1,8 +1,8 @@
-.vscode/mcp.json
-.agents/mcp_config.json
-server/.env
-node_modules
+node_modules/
+.env
+*.env
 config.env
+.agents/mcp_config.json
 dist/
 build/
 *.log

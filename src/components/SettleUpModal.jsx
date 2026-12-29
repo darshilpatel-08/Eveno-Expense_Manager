@@ -1,28 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { formatMoney } from '../store/constants.js';
-
-const METHODS = ['UPI', 'Bank transfer', 'Cash', 'Card'];
 
 export default function SettleUpModal({
   open,
   onClose,
-  groups,
-  expenses,
-  groupStats,
-  currency,
-  upiId,
-  defaultGroupId,
-  onSettleGroup,
-  onSettleAll,
+  rooms,
+  defaultRoomId,
+  prefillTransfer,
+  onRecordSettlement,
 }) {
-  const [target, setTarget] = useState('all');
-  const [method, setMethod] = useState('UPI');
+  const [roomId, setRoomId] = useState('');
+  const [fromMemberId, setFromMemberId] = useState('');
+  const [toMemberId, setToMemberId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [status, setStatus] = useState('completed');
+  const [note, setNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
-    setTarget(defaultGroupId || 'all');
-  }, [open, defaultGroupId]);
+    const room = rooms.find((r) => r._id === defaultRoomId) || rooms[0];
+    if (!room) return;
+    setRoomId(room._id);
+    setFromMemberId(
+      prefillTransfer?.fromMemberId || String(room.members[0]?._id || ''),
+    );
+    setToMemberId(
+      prefillTransfer?.toMemberId || String(room.members[1]?._id || ''),
+    );
+    setAmount(prefillTransfer?.amount ? String(prefillTransfer.amount) : '');
+    setStatus('completed');
+    setNote('');
+    setError('');
+    setSubmitting(false);
+  }, [open, rooms, defaultRoomId, prefillTransfer]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -35,25 +47,82 @@ export default function SettleUpModal({
 
   if (!open) return null;
 
-  const targetExpenses =
-    target === 'all'
-      ? expenses.filter((e) => e.status !== 'settled')
-      : expenses.filter((e) => e.groupId === target && e.status !== 'settled');
+  if (rooms.length === 0) {
+    return (
+      <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+        <div
+          className="expense-modal"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <div className="modal-header">
+            <div>
+              <span className="eyebrow">SETTLE UP</span>
+              <h2>No rooms available</h2>
+            </div>
+            <button className="icon-button" type="button" aria-label="Close" onClick={onClose}>
+              <X size={18} />
+            </button>
+          </div>
+          <p className="muted-note" style={{ textAlign: 'left', marginBottom: 20 }}>
+            Create a room first before recording a settlement payment.
+          </p>
+          <div className="modal-actions">
+            <button className="primary-button" type="button" onClick={onClose}>
+              Got it
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-  const selectedGroup = target !== 'all' ? groups.find((g) => g.id === target) : null;
-  const totalNet =
-    target === 'all'
-      ? Object.values(groupStats).reduce((acc, g) => acc + g.netBalance, 0)
-      : groupStats[target]?.netBalance || 0;
+  const selectedRoom = rooms.find((r) => r._id === roomId) || rooms[0];
+  const recipient = selectedRoom.members.find((m) => String(m._id) === String(toMemberId));
 
-  const handleConfirm = (event) => {
-    event.preventDefault();
-    if (target === 'all') {
-      onSettleAll(method);
-    } else {
-      onSettleGroup(target, method);
+  const handleRoomChange = (nextRoomId) => {
+    setRoomId(nextRoomId);
+    const nextRoom = rooms.find((r) => r._id === nextRoomId);
+    if (nextRoom) {
+      setFromMemberId(String(nextRoom.members[0]?._id || ''));
+      setToMemberId(String(nextRoom.members[1]?._id || ''));
     }
-    onClose();
+  };
+
+  const handleConfirm = async (event) => {
+    event.preventDefault();
+    setError('');
+
+    const num = Number(amount);
+    if (!fromMemberId || !toMemberId) {
+      setError('Select both payer and recipient.');
+      return;
+    }
+    if (fromMemberId === toMemberId) {
+      setError('Self-settlements are not allowed. Choose two different members.');
+      return;
+    }
+    if (!Number.isFinite(num) || num <= 0) {
+      setError('Amount must be greater than 0.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onRecordSettlement(selectedRoom._id, {
+        fromMemberId,
+        toMemberId,
+        amount: num,
+        status,
+        note: note.trim(),
+      });
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Failed to record settlement.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -68,70 +137,99 @@ export default function SettleUpModal({
         <div className="modal-header">
           <div>
             <span className="eyebrow">SETTLE UP</span>
-            <h2 id="settle-title">Settle balances</h2>
+            <h2 id="settle-title">Record a settlement</h2>
           </div>
           <button className="icon-button" type="button" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
 
+        {error && (
+          <div className="auth-error" role="alert" style={{ marginBottom: 14 }}>
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleConfirm}>
           <label>
-            Which balances to settle
-            <select value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="all">All groups ({expenses.filter((e) => e.status !== 'settled').length} open)</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name} ({groupStats[g.id]?.openCount || 0} open)
+            Room
+            <select value={roomId} onChange={(e) => handleRoomChange(e.target.value)}>
+              {rooms.map((r) => (
+                <option key={r._id} value={r._id}>
+                  {r.name} ({r.currency})
                 </option>
               ))}
             </select>
           </label>
 
-          <div className="settle-summary">
-            <div>
-              <span>{selectedGroup ? `${selectedGroup.name} net` : 'Overall net balance'}</span>
-              <strong className={totalNet < 0 ? 'negative' : totalNet > 0 ? 'positive' : ''}>
-                {totalNet > 0 ? '+' : ''}
-                {formatMoney(totalNet, currency)}
-              </strong>
-            </div>
-            <p>
-              {targetExpenses.length === 0
-                ? 'Everything in this selection is already settled.'
-                : `${targetExpenses.length} unsettled expense${targetExpenses.length === 1 ? '' : 's'} will be marked as settled.`}
-            </p>
+          <div className="form-grid">
+            <label>
+              From (payer)
+              <select value={fromMemberId} onChange={(e) => setFromMemberId(e.target.value)}>
+                {selectedRoom.members.map((m) => (
+                  <option key={m._id} value={m._id}>
+                    {m.name}{m.isActive ? '' : ' (Inactive)'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              To (recipient)
+              <select value={toMemberId} onChange={(e) => setToMemberId(e.target.value)}>
+                {selectedRoom.members.map((m) => (
+                  <option key={m._id} value={m._id}>
+                    {m.name}{m.isActive ? '' : ' (Inactive)'}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
-          <label>
-            Payment method
-            <select value={method} onChange={(e) => setMethod(e.target.value)}>
-              {METHODS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="form-grid">
+            <label>
+              Amount ({selectedRoom.currency})
+              <input
+                required
+                type="number"
+                min={selectedRoom.currency === 'JPY' ? '1' : '0.01'}
+                step={selectedRoom.currency === 'JPY' ? '1' : '0.01'}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="0.00"
+              />
+            </label>
+            <label>
+              Status
+              <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="completed">Completed</option>
+                <option value="pending">Pending</option>
+              </select>
+            </label>
+          </div>
 
-          {method === 'UPI' && upiId && (
+          {recipient?.upiId && (
             <div className="upi-box">
-              <span>Your UPI ID</span>
-              <code>{upiId}</code>
+              <span>{recipient.name}&apos;s UPI ID</span>
+              <code>{recipient.upiId}</code>
             </div>
           )}
 
+          <label>
+            Note (optional)
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. Paid via GPay UPI"
+            />
+          </label>
+
           <div className="modal-actions">
-            <button className="secondary-button" type="button" onClick={onClose}>
+            <button className="secondary-button" type="button" onClick={onClose} disabled={submitting}>
               Cancel
             </button>
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={targetExpenses.length === 0}
-            >
+            <button className="primary-button" type="submit" disabled={submitting}>
               <Check size={16} />
-              Confirm settlement
+              {submitting ? 'Saving...' : 'Save settlement'}
             </button>
           </div>
         </form>

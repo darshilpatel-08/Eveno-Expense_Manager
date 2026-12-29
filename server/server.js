@@ -2,7 +2,10 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import express from 'express';
 import { connectDB } from './config/db.js';
+import authRoutes from './routes/authRoutes.js';
+import personalExpenseRoutes from './routes/personalExpenseRoutes.js';
 import roomRoutes from './routes/roomRoutes.js';
+import { runDueRecurringBills, runDueRecurringPersonal } from './services/recurringRunner.js';
 import { AppError } from './utils/AppError.js';
 
 dotenv.config();
@@ -23,7 +26,9 @@ app.get('/', (_req, res) => {
         version: 'v1',
         endpoints: {
             health: '/api/health',
+            auth: '/api/auth',
             rooms: '/api/rooms',
+            personalExpenses: '/api/personal-expenses',
         },
     });
 });
@@ -32,7 +37,9 @@ app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', app: 'Eveno API' });
 });
 
+app.use('/api/auth', authRoutes);
 app.use('/api/rooms', roomRoutes);
+app.use('/api/personal-expenses', personalExpenseRoutes);
 
 // 404 handler (compatible with Express 4 and 5)
 app.use((req, _res, next) => {
@@ -103,7 +110,29 @@ process.on('unhandledRejection', (err) => {
 });
 
 connectDB()
-    .then(() => {
+    .then(async () => {
+        try {
+            const [billResult, personalResult] = await Promise.all([
+                runDueRecurringBills(),
+                runDueRecurringPersonal(),
+            ]);
+            if (billResult.generatedCount > 0 || personalResult.generatedCount > 0) {
+                console.log(
+                    `Recurring catch-up: generated ${billResult.generatedCount} room expenses, ${personalResult.generatedCount} personal entries`,
+                );
+            }
+        } catch (err) {
+            console.error('Recurring startup runner warning:', err.message);
+        }
+
+        const HOURLY_MS = 60 * 60 * 1000;
+        const recurringTimer = setInterval(() => {
+            Promise.all([runDueRecurringBills(), runDueRecurringPersonal()]).catch((err) => {
+                console.error('Hourly recurring runner error:', err.message);
+            });
+        }, HOURLY_MS);
+        recurringTimer.unref();
+
         server = app.listen(PORT, () => {
             console.log(`Eveno API running on http://localhost:${PORT}`);
         });

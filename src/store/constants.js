@@ -11,35 +11,48 @@ import {
 } from 'lucide-react';
 
 export const CURRENCIES = {
-  USD: { code: 'USD', label: 'USD — US Dollar', locale: 'en-US' },
-  INR: { code: 'INR', label: 'INR — Indian Rupee', locale: 'en-IN' },
-  EUR: { code: 'EUR', label: 'EUR — Euro', locale: 'en-IE' },
-  GBP: { code: 'GBP', label: 'GBP — British Pound', locale: 'en-GB' },
+  INR: { code: 'INR', label: 'INR — Indian Rupee', locale: 'en-IN', decimals: 2 },
+  USD: { code: 'USD', label: 'USD — US Dollar', locale: 'en-US', decimals: 2 },
+  EUR: { code: 'EUR', label: 'EUR — Euro', locale: 'en-IE', decimals: 2 },
+  GBP: { code: 'GBP', label: 'GBP — British Pound', locale: 'en-GB', decimals: 2 },
+  JPY: { code: 'JPY', label: 'JPY — Japanese Yen', locale: 'ja-JP', decimals: 0 },
 };
 
+export function fromMinorUnits(minor, currency = 'INR') {
+  const cfg = CURRENCIES[String(currency || 'INR').toUpperCase()] || CURRENCIES.INR;
+  const factor = 10 ** cfg.decimals;
+  return Number(((Number(minor) || 0) / factor).toFixed(cfg.decimals));
+}
+
 export function formatMoney(amount, currency = 'INR', options = {}) {
-  const cfg = CURRENCIES[currency] || CURRENCIES.INR;
+  const code = String(currency || 'INR').toUpperCase();
+  const cfg = CURRENCIES[code] || CURRENCIES.INR;
+  const decimals = options.decimals ?? cfg.decimals;
   const formatted = new Intl.NumberFormat(cfg.locale, {
     style: 'currency',
     currency: cfg.code,
-    minimumFractionDigits: options.decimals ?? 2,
-    maximumFractionDigits: options.decimals ?? 2,
-  }).format(Math.abs(amount));
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Math.abs(Number(amount) || 0));
   if (amount < 0) return `-${formatted}`;
   if (options.showPlus && amount > 0) return `+${formatted}`;
   return formatted;
 }
 
+export function formatMinorMoney(minor, currency = 'INR', options = {}) {
+  return formatMoney(fromMinorUnits(minor, currency), currency, options);
+}
+
 export function formatShortDate(isoDate) {
   if (!isoDate) return '';
-  const d = new Date(`${isoDate}T00:00:00`);
+  const d = new Date(isoDate);
   if (Number.isNaN(d.getTime())) return isoDate;
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 export function formatFullDate(isoDate) {
   if (!isoDate) return '';
-  const d = new Date(`${isoDate}T00:00:00`);
+  const d = new Date(isoDate);
   if (Number.isNaN(d.getTime())) return isoDate;
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
@@ -80,8 +93,6 @@ export const CATEGORIES = [
   { id: 'other', label: 'Other', icon: ReceiptText, colorClass: 'pink', stroke: 'var(--chart-neutral)' },
 ];
 
-export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
-
 export const GROUP_ICONS = {
   plane: Plane,
   home: Home,
@@ -91,66 +102,13 @@ export const GROUP_ICONS = {
   briefcase: Briefcase,
 };
 
-export const GROUP_COLORS = [
-  { id: 'coral', label: 'Indigo' },
-  { id: 'green', label: 'Emerald' },
-  { id: 'blue', label: 'Slate Blue' },
+export const ROOM_CHART_PALETTE = [
+  { colorClass: 'coral', stroke: 'var(--primary)' },
+  { colorClass: 'green', stroke: 'var(--owed)' },
+  { colorClass: 'blue', stroke: 'var(--chart-blue)' },
+  { colorClass: 'pink', stroke: 'var(--chart-neutral)' },
 ];
 
-export function getExpenseDisplayStatus(expense) {
-  if (expense.status === 'settled') {
-    return { key: 'settled', label: 'Settled', className: 'settled' };
-  }
-  if (expense.status === 'pending') {
-    return { key: 'pending', label: 'Pending', className: 'pending' };
-  }
-  if (expense.paidBy === 'You') {
-    return { key: 'owed-to-you', label: 'Owed to you', className: 'settled' };
-  }
-  return { key: 'you-owe', label: 'You owe', className: 'owed' };
-}
-
-export function getExpenseUserShare(expense, group) {
-  const splitList = expense.splitAmong?.length ? expense.splitAmong : group?.members || ['You'];
-  const share = expense.amount / Math.max(splitList.length, 1);
-  return splitList.includes('You') ? share : 0;
-}
-
-export function getExpenseNetBalance(expense, group) {
-  if (expense.status === 'settled') return 0;
-  const userShare = getExpenseUserShare(expense, group);
-  if (expense.paidBy === 'You') {
-    return expense.amount - userShare;
-  }
-  return -userShare;
-}
-
-export function getMemberBalances(expenses, group) {
-  const balances = Object.fromEntries((group?.members || []).map((m) => [m, 0]));
-  for (const exp of expenses) {
-    if (exp.groupId !== group.id || exp.status === 'settled') continue;
-    const splitList = exp.splitAmong?.length ? exp.splitAmong : group.members;
-    const share = exp.amount / Math.max(splitList.length, 1);
-    if (exp.paidBy in balances) {
-      balances[exp.paidBy] += exp.amount;
-    } else {
-      balances[exp.paidBy] = exp.amount;
-    }
-    for (const member of splitList) {
-      balances[member] = (balances[member] ?? 0) - share;
-    }
-  }
-  return balances;
-}
-
-export function todayIsoDate() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 export function makeId(prefix) {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }

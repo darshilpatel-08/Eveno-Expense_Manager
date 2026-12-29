@@ -1,0 +1,685 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eveno — Shared Expense Manager (formerly Harkhu)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="65eaf8e5d02d94ed===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-indigo': '#4F46E5',
+        'success': '#059669',
+        'on-success': '#1C1C1C',
+        'success-container': '#ECFDF5',
+        'on-success-container': '#065F46',
+        'light-primary': '#3525CD',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#4F46E5',
+        'light-on-primary-container': '#FFFFFF',
+        'light-primary-tint': '#EEF2FF',
+        'light-on-primary-tint': '#3525CD',
+        'light-secondary': '#58579B',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E2DFFF',
+        'light-on-secondary-container': '#1D00A5',
+        'light-tertiary': '#7E3000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#1B1B24',
+        'light-surface': '#F8FAFC',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F2FF',
+        'light-surface-container': '#F0ECF9',
+        'light-surface-container-high': '#EAE6F4',
+        'light-surface-container-highest': '#E4E1EE',
+        'light-on-surface': '#1B1B24',
+        'light-on-surface-variant': '#464555',
+        'light-outline': '#777587',
+        'light-outline-variant': '#E2E8F0',
+        'dark-primary': '#C3C0FF',
+        'dark-on-primary': '#1D00A5',
+        'dark-primary-container': '#4F46E5',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-primary-tint': '#2A276A',
+        'dark-on-primary-tint': '#E2DFFF',
+        'dark-secondary': '#C3C0FF',
+        'dark-on-secondary': '#2A276A',
+        'dark-secondary-container': '#413F82',
+        'dark-on-secondary-container': '#E2DFFF',
+        'dark-tertiary': '#FFB695',
+        'dark-on-tertiary': '#571F00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#13121B',
+        'dark-on-background': '#E4E1EE',
+        'dark-surface': '#13121B',
+        'dark-surface-container-lowest': '#0E0D16',
+        'dark-surface-container-low': '#1B1B24',
+        'dark-surface-container': '#1F1F28',
+        'dark-surface-container-high': '#2A2933',
+        'dark-surface-container-highest': '#35343E',
+        'dark-on-surface': '#E4E1EE',
+        'dark-on-surface-variant': '#C7C4D8',
+        'dark-outline': '#918FA1',
+        'dark-outline-variant': '#464555',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['52px', { lineHeight: '60px', letterSpacing: '-0.75px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    html { scroll-behavior: smooth; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation -->
+    <header class="sticky top-0 z-30 border-b border-light-outline-variant bg-light-surface-container-lowest">
+      <div class="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-8 py-4">
+        <a href="#top" class="flex items-center gap-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded">
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-md bg-light-primary-container font-body text-title-md text-light-on-primary-container">EV</span>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface leading-tight">Eveno</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Expense Manager</span>
+          </div>
+        </a>
+
+        <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-8">
+          <a href="#features" class="font-body text-label-lg text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface">Features</a>
+          <a href="#how-it-works" class="font-body text-label-lg text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface">How it works</a>
+          <a href="#signin" class="font-body text-label-lg text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface">Sign in</a>
+        </nav>
+
+        <div class="flex items-center gap-3">
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" data-open-auth="signin" class="inline-flex items-center justify-center gap-2 rounded border border-light-outline-variant bg-light-surface-container-lowest px-4 py-2 text-light-on-surface font-body text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+            <span data-design-text-token="label-lg">Sign in</span>
+          </button>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" data-open-auth="signup" class="inline-flex items-center justify-center gap-2 rounded bg-light-primary px-4 py-2 text-light-on-primary font-body text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+            <span data-design-text-token="label-lg">Sign up</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="flex-1">
+
+      <!-- Hero Section -->
+      <section class="mx-auto max-w-[1200px] px-8 pt-14 pb-20">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div class="lg:col-span-6 flex flex-col items-start gap-6">
+            <div class="inline-flex items-center gap-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-1.5">
+              <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Eveno Expense Manager" class="inline-block h-2 w-2 rounded-full bg-success"></span>
+              <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant">Personal &amp; shared expense manager</span>
+            </div>
+
+            <h1 data-design-text-token="display-lg" class="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+              Manage your expenses and split bills in one place.
+            </h1>
+
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant max-w-prose text-pretty">
+              Track daily spending, organize budgets by category, and split any expense with friends or roommates—without spreadsheets or awkward follow-ups.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-4 pt-2">
+              <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" data-open-auth="signup" class="inline-flex items-center justify-center gap-2 rounded bg-light-primary px-6 py-3 text-light-on-primary font-body text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary active:opacity-90">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
+                <span data-design-text-token="label-lg">Create free account</span>
+              </button>
+
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" data-open-auth="signin" class="inline-flex items-center justify-center gap-2 rounded border border-light-outline-variant bg-light-surface-container-lowest px-6 py-3 text-light-on-surface font-body text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">login</span>
+                <span data-design-text-token="label-lg">Sign in</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive Expense Manager & Split Expense Interface -->
+          <div class="lg:col-span-6">
+            <div class="rounded-xl border border-light-outline-variant bg-light-surface-container-low p-5">
+              <div class="flex flex-col gap-5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6 shadow-sm">
+                <!-- Summary Header -->
+                <div class="grid grid-cols-2 gap-4 border-b border-light-outline-variant pb-5">
+                  <div class="flex flex-col gap-1">
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Monthly expenses</span>
+                    <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface tabular-nums">₹18,450.00</span>
+                  </div>
+                  <div class="flex flex-col gap-1 text-right">
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Owed to you</span>
+                    <span data-design-text-token="headline-md" class="font-headline text-headline-md text-success tabular-nums">+₹2,400.00</span>
+                  </div>
+                </div>
+
+                <!-- Recent Expenses Ledger -->
+                <div class="flex flex-col gap-2.5">
+                  <div class="flex items-center justify-between">
+                    <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant">Recent expenses</span>
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">This week</span>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-3 rounded-md bg-light-surface p-3">
+                    <div class="flex items-center gap-3">
+                      <span class="inline-flex h-9 w-9 items-center justify-center rounded bg-light-primary-tint text-light-on-primary-tint">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shopping_bag</span>
+                      </span>
+                      <div class="flex flex-col">
+                        <span data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface">Groceries &amp; household</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Personal · Dec 28</span>
+                      </div>
+                    </div>
+                    <span data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface tabular-nums">₹2,150.00</span>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-3 rounded-md bg-light-surface p-3">
+                    <div class="flex items-center gap-3">
+                      <span class="inline-flex h-9 w-9 items-center justify-center rounded bg-success-container text-on-success-container">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restaurant</span>
+                      </span>
+                      <div class="flex flex-col">
+                        <span data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface">Dinner at Swati Snacks</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Split with 3 people · Dec 27</span>
+                      </div>
+                    </div>
+                    <span data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface tabular-nums">₹1,800.00</span>
+                  </div>
+                </div>
+
+                <!-- Interactive Split Expense Calculator -->
+                <div class="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-4 flex flex-col gap-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">call_split</span>
+                      <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Quick split expense</span>
+                    </div>
+                    <span id="split-per-person" data-design-text-token="label-lg" class="font-body text-label-lg text-light-primary tabular-nums">₹600.00 / person</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <label class="flex flex-col gap-1">
+                      <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Bill amount (₹)</span>
+                      <input id="split-amount-input" type="number" min="1" value="1800" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-1.5 font-body text-body-md text-light-on-surface tabular-nums focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-tint">
+                    </label>
+                    <label class="flex flex-col gap-1">
+                      <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Split between</span>
+                      <select id="split-people-select" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3 py-1.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-tint">
+                        <option value="2">2 people</option>
+                        <option value="3" selected>3 people</option>
+                        <option value="4">4 people</option>
+                        <option value="5">5 people</option>
+                        <option value="6">6 people</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Features Section -->
+      <section id="features" class="mx-auto max-w-[1200px] px-8 py-16 border-t border-light-outline-variant">
+        <div class="flex flex-col gap-3 max-w-2xl mb-10">
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface text-balance">
+            Everything you need to track and split expenses
+          </h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+            Built as a complete expense manager for both your personal spending and shared group bills.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+          <!-- Feature 1 -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full flex flex-col gap-4 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6 transition-colors duration-state-change ease-state-change hover:border-light-primary-container">
+            <span class="inline-flex h-11 w-11 items-center justify-center rounded-md bg-light-primary-tint text-light-on-primary-tint">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">account_balance_wallet</span>
+            </span>
+            <header class="flex flex-col gap-1">
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Personal expense tracking</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Daily spending, categories, and monthly totals</p>
+            </header>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              Log groceries, rent, utilities, and travel in seconds. Filter by date or category and keep a clear view of your monthly cashflow.
+            </p>
+          </article>
+
+          <!-- Feature 2 -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full flex flex-col gap-4 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6 transition-colors duration-state-change ease-state-change hover:border-light-primary-container">
+            <span class="inline-flex h-11 w-11 items-center justify-center rounded-md bg-light-primary-tint text-light-on-primary-tint">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">call_split</span>
+            </span>
+            <header class="flex flex-col gap-1">
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Flexible split expenses</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Equal, percentage, or custom shares</p>
+            </header>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              Split any bill with roommates, trips, or dinner groups. Record who paid and divide the cost fairly so everyone sees their exact share.
+            </p>
+          </article>
+
+          <!-- Feature 3 -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full flex flex-col gap-4 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6 transition-colors duration-state-change ease-state-change hover:border-light-primary-container">
+            <span class="inline-flex h-11 w-11 items-center justify-center rounded-md bg-light-primary-tint text-light-on-primary-tint">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">swap_horiz</span>
+            </span>
+            <header class="flex flex-col gap-1">
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Simplified settlements</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Clear balances and fewer transfers</p>
+            </header>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              Eveno nets out overlapping IOUs automatically so your group settles up in the fewest possible transfers, with zero confusion.
+            </p>
+          </article>
+
+          <!-- Feature 4 -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full flex flex-col gap-4 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6 transition-colors duration-state-change ease-state-change hover:border-light-primary-container">
+            <span class="inline-flex h-11 w-11 items-center justify-center rounded-md bg-success-container text-on-success-container">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">donut_large</span>
+            </span>
+            <header class="flex flex-col gap-1">
+              <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Spending insights &amp; reports</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Category and group breakdowns</p>
+            </header>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              See where your money goes with clean visual breakdowns, full activity history, and automatic sync across all your devices.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- How it works Section -->
+      <section id="how-it-works" class="mx-auto max-w-[1200px] px-8 py-16 border-t border-light-outline-variant">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+          <div class="flex flex-col gap-3 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">Step 1</span>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Add an expense</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">Enter the amount, category, and date to keep your personal ledger up to date.</p>
+          </div>
+          <div class="flex flex-col gap-3 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">Step 2</span>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Choose who to split with</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">Split equally or customize shares for roommates, trips, or shared outings.</p>
+          </div>
+          <div class="flex flex-col gap-3 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">Step 3</span>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Track &amp; settle up</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">Monitor monthly spending and clear pending balances in one clean overview.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sign In / Sign Up Section -->
+      <section id="signin" class="mx-auto max-w-[1200px] px-8 pb-20">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center rounded-xl border border-light-outline-variant bg-light-surface-container-low p-8 md:p-12">
+          <div class="lg:col-span-6 flex flex-col gap-4">
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface text-balance">
+              Take control of your expenses and shared bills.
+            </h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant max-w-prose text-pretty">
+              Sign in to your Eveno account or create a free account in seconds to start tracking spending and splitting expenses.
+            </p>
+            <div class="flex flex-wrap items-center gap-6 pt-2 text-light-on-surface-variant">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check_circle</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Personal &amp; group tracking</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check_circle</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Instant bill splitting</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6">
+            <div class="flex flex-col gap-5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-6">
+              <!-- Mode Switcher: Sign in / Sign up -->
+              <div role="tablist" aria-label="Authentication mode" class="grid grid-cols-2 gap-1 rounded bg-light-surface p-1 border border-light-outline-variant">
+                <button id="inline-tab-signin" type="button" role="tab" aria-selected="true" data-inline-tab="signin" class="rounded py-2 font-body text-label-lg bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change">
+                  Sign in
+                </button>
+                <button id="inline-tab-signup" type="button" role="tab" aria-selected="false" data-inline-tab="signup" class="rounded py-2 font-body text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+                  Sign up
+                </button>
+              </div>
+
+              <form id="inline-signin-form" class="flex flex-col gap-4">
+                <label id="inline-name-field" hidden class="flex w-full flex-col gap-1.5">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Full name</span>
+                  <input id="inline-name-input" type="text" placeholder="Aarav Sharma" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-tint">
+                </label>
+
+                <!-- COMPONENT: input-field-icon -->
+                <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex w-full flex-col gap-1.5">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Email</span>
+                  <div class="relative flex items-center">
+                    <span aria-hidden="true" class="material-symbols-outlined pointer-events-none absolute left-3 text-[18px] text-light-on-surface-variant">mail</span>
+                    <input type="email" required placeholder="you@eveno.app" inputmode="email" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest py-2.5 pl-10 pr-3.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-tint">
+                  </div>
+                </label>
+
+                <!-- COMPONENT: input-field-text -->
+                <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="password" class="flex w-full flex-col gap-1.5">
+                  <div class="flex items-center justify-between">
+                    <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Password</span>
+                    <a id="inline-forgot-link" href="#signin" data-open-auth="signin" class="font-body text-label-sm text-light-primary hover:underline">Forgot password?</a>
+                  </div>
+                  <input type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-tint">
+                </label>
+
+                <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="mt-1 inline-flex w-full items-center justify-center gap-2 rounded bg-light-primary px-5 py-2.5 text-light-on-primary font-body text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+                  <span id="inline-submit-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">login</span>
+                  <span id="inline-submit-label" data-design-text-token="label-lg">Sign in to Eveno</span>
+                </button>
+
+                <div id="inline-signin-status" hidden role="status" class="rounded border border-light-outline-variant bg-success-container px-4 py-3 text-on-success-container font-body text-body-sm">
+                  Signed in! Opening your Eveno expense dashboard.
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-light-outline-variant bg-light-surface-container-lowest">
+      <div class="mx-auto flex max-w-[1200px] flex-col sm:flex-row items-center justify-between gap-4 px-8 py-6">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex h-7 w-7 items-center justify-center rounded-sm bg-light-primary-container font-body text-label-md text-light-on-primary-container">EV</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Eveno Expense Manager</span>
+        </div>
+        <div class="flex items-center gap-6">
+          <a href="#features" class="font-body text-body-sm text-light-on-surface-variant hover:text-light-on-surface">Features</a>
+          <a href="#how-it-works" class="font-body text-body-sm text-light-on-surface-variant hover:text-light-on-surface">How it works</a>
+          <button type="button" data-open-auth="signin" class="font-body text-body-sm text-light-primary hover:underline">Sign in</button>
+          <button type="button" data-open-auth="signup" class="font-body text-body-sm text-light-primary hover:underline">Sign up</button>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Interactive Sign-In / Sign-Up Modal -->
+  <div id="signin-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-signin-title" class="fixed inset-0 z-50 flex items-center justify-center bg-light-on-surface/40 p-4">
+    <div class="w-full max-w-md rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-6 shadow-lg">
+      <div class="flex items-start justify-between gap-4 mb-5">
+        <div class="flex items-center gap-3">
+          <span class="inline-flex h-9 w-9 items-center justify-center rounded-md bg-light-primary-container font-body text-label-lg text-light-on-primary-container">EV</span>
+          <div>
+            <h2 id="modal-signin-title" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Sign in to Eveno</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Expense Manager &amp; Split Expense</p>
+          </div>
+        </div>
+        <button id="close-signin-modal" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close authentication dialog" class="inline-flex h-9 w-9 items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1 rounded-md bg-light-surface-container-low p-1 border border-light-outline-variant mb-5" role="tablist" aria-label="Modal authentication mode">
+        <button id="modal-tab-signin" type="button" role="tab" aria-selected="true" data-modal-tab="signin" class="rounded py-2 font-body text-label-lg bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change">
+          Sign in
+        </button>
+        <button id="modal-tab-signup" type="button" role="tab" aria-selected="false" data-modal-tab="signup" class="rounded py-2 font-body text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+          Sign up
+        </button>
+      </div>
+
+      <form id="modal-signin-form" class="flex flex-col gap-4">
+        <label id="modal-name-field" hidden class="flex w-full flex-col gap-1.5">
+          <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Full name</span>
+          <input id="modal-name-input" type="text" placeholder="Aarav Sharma" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-tint">
+        </label>
+
+        <label class="flex w-full flex-col gap-1.5">
+          <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Email</span>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined pointer-events-none absolute left-3 text-[18px] text-light-on-surface-variant">mail</span>
+            <input id="modal-email-input" type="email" required placeholder="you@eveno.app" inputmode="email" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest py-2.5 pl-10 pr-3.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-tint">
+          </div>
+        </label>
+
+        <label class="flex w-full flex-col gap-1.5">
+          <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Password</span>
+          <input type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary-tint">
+        </label>
+
+        <button type="submit" class="inline-flex w-full items-center justify-center gap-2 rounded bg-light-primary px-5 py-2.5 text-light-on-primary font-body text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+          <span id="modal-submit-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">login</span>
+          <span id="modal-submit-label" data-design-text-token="label-lg">Sign in to Eveno</span>
+        </button>
+
+        <div id="modal-signin-status" hidden role="status" class="rounded border border-light-outline-variant bg-success-container px-4 py-3 text-on-success-container font-body text-body-sm">
+          Signed in! Opening your Eveno expense dashboard.
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var modal = document.getElementById('signin-modal');
+      var closeBtn = document.getElementById('close-signin-modal');
+      var openBtns = document.querySelectorAll('[data-open-auth]');
+      var emailInput = document.getElementById('modal-email-input');
+
+      var modalForm = document.getElementById('modal-signin-form');
+      var modalStatus = document.getElementById('modal-signin-status');
+      var modalTitle = document.getElementById('modal-signin-title');
+      var modalTabSignin = document.getElementById('modal-tab-signin');
+      var modalTabSignup = document.getElementById('modal-tab-signup');
+      var modalNameField = document.getElementById('modal-name-field');
+      var modalNameInput = document.getElementById('modal-name-input');
+      var modalSubmitIcon = document.getElementById('modal-submit-icon');
+      var modalSubmitLabel = document.getElementById('modal-submit-label');
+
+      var inlineForm = document.getElementById('inline-signin-form');
+      var inlineStatus = document.getElementById('inline-signin-status');
+      var inlineTabSignin = document.getElementById('inline-tab-signin');
+      var inlineTabSignup = document.getElementById('inline-tab-signup');
+      var inlineNameField = document.getElementById('inline-name-field');
+      var inlineNameInput = document.getElementById('inline-name-input');
+      var inlineForgotLink = document.getElementById('inline-forgot-link');
+      var inlineSubmitIcon = document.getElementById('inline-submit-icon');
+      var inlineSubmitLabel = document.getElementById('inline-submit-label');
+
+      var splitAmountInput = document.getElementById('split-amount-input');
+      var splitPeopleSelect = document.getElementById('split-people-select');
+      var splitPerPerson = document.getElementById('split-per-person');
+
+      var activeTabClass = 'rounded py-2 font-body text-label-lg bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change';
+      var inactiveTabClass = 'rounded py-2 font-body text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+
+      function setModalMode(mode) {
+        var isSignup = mode === 'signup';
+        if (modalTabSignin && modalTabSignup) {
+          modalTabSignin.className = isSignup ? inactiveTabClass : activeTabClass;
+          modalTabSignup.className = isSignup ? activeTabClass : inactiveTabClass;
+          modalTabSignin.setAttribute('aria-selected', isSignup ? 'false' : 'true');
+          modalTabSignup.setAttribute('aria-selected', isSignup ? 'true' : 'false');
+        }
+        if (modalTitle) modalTitle.textContent = isSignup ? 'Create your Eveno account' : 'Sign in to Eveno';
+        if (modalNameField) modalNameField.hidden = !isSignup;
+        if (modalNameInput) modalNameInput.required = isSignup;
+        if (modalSubmitIcon) modalSubmitIcon.textContent = isSignup ? 'person_add' : 'login';
+        if (modalSubmitLabel) modalSubmitLabel.textContent = isSignup ? 'Create free account' : 'Sign in to Eveno';
+        if (modalStatus) {
+          modalStatus.hidden = true;
+          modalStatus.textContent = isSignup
+            ? 'Account created! Opening your Eveno expense dashboard.'
+            : 'Signed in! Opening your Eveno expense dashboard.';
+        }
+      }
+
+      function setInlineMode(mode) {
+        var isSignup = mode === 'signup';
+        if (inlineTabSignin && inlineTabSignup) {
+          inlineTabSignin.className = isSignup ? inactiveTabClass : activeTabClass;
+          inlineTabSignup.className = isSignup ? activeTabClass : inactiveTabClass;
+          inlineTabSignin.setAttribute('aria-selected', isSignup ? 'false' : 'true');
+          inlineTabSignup.setAttribute('aria-selected', isSignup ? 'true' : 'false');
+        }
+        if (inlineNameField) inlineNameField.hidden = !isSignup;
+        if (inlineNameInput) inlineNameInput.required = isSignup;
+        if (inlineForgotLink) inlineForgotLink.hidden = isSignup;
+        if (inlineSubmitIcon) inlineSubmitIcon.textContent = isSignup ? 'person_add' : 'login';
+        if (inlineSubmitLabel) inlineSubmitLabel.textContent = isSignup ? 'Create free account' : 'Sign in to Eveno';
+        if (inlineStatus) {
+          inlineStatus.hidden = true;
+          inlineStatus.textContent = isSignup
+            ? 'Account created! Opening your Eveno expense dashboard.'
+            : 'Signed in! Opening your Eveno expense dashboard.';
+        }
+      }
+
+      function openModal(mode) {
+        if (!modal) return;
+        setModalMode(mode || 'signin');
+        modal.hidden = false;
+        if (emailInput) emailInput.focus();
+      }
+
+      function closeModal() {
+        if (!modal) return;
+        modal.hidden = true;
+      }
+
+      openBtns.forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.preventDefault();
+          openModal(btn.getAttribute('data-open-auth') || 'signin');
+        });
+      });
+
+      if (modalTabSignin) modalTabSignin.addEventListener('click', function () { setModalMode('signin'); });
+      if (modalTabSignup) modalTabSignup.addEventListener('click', function () { setModalMode('signup'); });
+      if (inlineTabSignin) inlineTabSignin.addEventListener('click', function () { setInlineMode('signin'); });
+      if (inlineTabSignup) inlineTabSignup.addEventListener('click', function () { setInlineMode('signup'); });
+
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      if (modal) {
+        modal.addEventListener('click', function (e) {
+          if (e.target === modal) closeModal();
+        });
+      }
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal && !modal.hidden) {
+          closeModal();
+        }
+      });
+
+      if (modalForm && modalStatus) {
+        modalForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          modalStatus.hidden = false;
+        });
+      }
+
+      if (inlineForm && inlineStatus) {
+        inlineForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          inlineStatus.hidden = false;
+        });
+      }
+
+      function updateSplitCalculation() {
+        if (!splitAmountInput || !splitPeopleSelect || !splitPerPerson) return;
+        var amount = parseFloat(splitAmountInput.value);
+        var people = parseInt(splitPeopleSelect.value, 10) || 1;
+        if (isNaN(amount) || amount < 0) amount = 0;
+        var perPerson = amount / people;
+        splitPerPerson.textContent = '₹' + perPerson.toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        }) + ' / person';
+      }
+
+      if (splitAmountInput) splitAmountInput.addEventListener('input', updateSplitCalculation);
+      if (splitPeopleSelect) splitPeopleSelect.addEventListener('change', updateSplitCalculation);
+      updateSplitCalculation();
+    })();
+  </script>
+</body></html>

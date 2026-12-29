@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   CheckCircle2,
   ChevronDown,
   Info,
@@ -10,54 +11,94 @@ import {
   Moon,
   Plus,
   ReceiptText,
+  RefreshCw,
   Search,
   Settings,
   Sun,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import Overview from './pages/Overview.jsx';
 import Groups from './pages/Groups.jsx';
 import Expenses from './pages/Expenses.jsx';
+import PersonalPage from './pages/Personal.jsx';
 import ActivityPage from './pages/Activity.jsx';
 import SettingsPage from './pages/Settings.jsx';
 import ExpenseModal from './components/ExpenseModal.jsx';
 import CreateGroupModal from './components/CreateGroupModal.jsx';
 import SettleUpModal from './components/SettleUpModal.jsx';
-import AuthPage from './pages/Auth.jsx';
+import LandingPage from './pages/Landing.jsx';
 import { getGreeting, getInitials } from './store/constants.js';
 import { useAuth } from './store/useAuth.js';
 import { useEvenoStore } from './store/useEvenoStore.js';
 
 const navItems = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'groups', label: 'Groups', icon: Users },
+  { id: 'groups', label: 'Rooms', icon: Users },
   { id: 'expenses', label: 'Expenses', icon: ReceiptText },
+  { id: 'personal', label: 'Personal', icon: Wallet },
   { id: 'activity', label: 'Activity', icon: Activity },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export default function App() {
   const auth = useAuth();
-  const store = useEvenoStore();
+  const store = useEvenoStore(auth.user);
   const [page, setPage] = useState(() => {
     const hash = window.location.hash.slice(1);
     return navItems.some((item) => item.id === hash) ? hash : 'overview';
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedGroupId, setSelectedGroupId] = useState(null);
+  const [selectedRoomId, setSelectedRoomId] = useState(null);
+  const [pendingInviteCode, setPendingInviteCode] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = params.get('invite');
+    if (fromQuery) return fromQuery.trim();
+    const hashMatch = window.location.hash.match(/^#join\/([^/]+)$/);
+    return hashMatch ? decodeURIComponent(hashMatch[1]).trim() : '';
+  });
 
   const [expenseModalState, setExpenseModalState] = useState({
     open: false,
     expense: null,
-    defaultGroupId: null,
+    defaultRoomId: null,
   });
-  const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [createRoomOpen, setCreateRoomOpen] = useState(false);
   const [settleModalState, setSettleModalState] = useState({
     open: false,
-    defaultGroupId: null,
+    defaultRoomId: null,
+    prefillTransfer: null,
   });
+
+  useEffect(() => {
+    if (!pendingInviteCode || !auth.user) return;
+    let cancelled = false;
+    const code = pendingInviteCode;
+    setPendingInviteCode('');
+
+    const cleanUrl = `${window.location.pathname}#groups`;
+    window.history.replaceState({}, '', cleanUrl);
+
+    store
+      .joinRoomByInviteCode(code)
+      .then((room) => {
+        if (!cancelled && room?._id) {
+          setSelectedRoomId(room._id);
+          setPage('groups');
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          store.showToast(err.message || 'Invalid or expired room invite link', 'info');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingInviteCode, auth.user, store.joinRoomByInviteCode, store.showToast]);
 
   useEffect(() => {
     window.location.hash = page;
@@ -76,51 +117,55 @@ export default function App() {
   const navigate = (nextPage) => {
     setPage(nextPage);
     if (nextPage !== 'groups') {
-      setSelectedGroupId(null);
+      setSelectedRoomId(null);
     }
     setMenuOpen(false);
   };
 
-  const openGroupDetail = (groupId) => {
-    setSelectedGroupId(groupId);
+  const openRoomDetail = (roomId) => {
+    setSelectedRoomId(roomId);
     setPage('groups');
     setMenuOpen(false);
   };
 
-  const openAddExpense = (defaultGroupId = null) => {
-    setExpenseModalState({ open: true, expense: null, defaultGroupId });
+  const openAddExpense = (defaultRoomId = null) => {
+    setExpenseModalState({ open: true, expense: null, defaultRoomId });
   };
 
   const openEditExpense = (expense) => {
-    setExpenseModalState({ open: true, expense, defaultGroupId: expense.groupId });
+    setExpenseModalState({ open: true, expense, defaultRoomId: expense.roomId });
   };
 
-  const handleSaveExpense = (payload, expenseId) => {
+  const handleSaveExpense = async (roomId, payload, expenseId) => {
     if (expenseId) {
-      store.updateExpense(expenseId, payload);
+      await store.updateExpense(roomId, expenseId, payload);
     } else {
-      store.addExpense(payload);
+      await store.addExpense(roomId, payload);
     }
   };
 
-  const openSettle = (defaultGroupId = null) => {
-    setSettleModalState({ open: true, defaultGroupId });
+  const openSettle = (defaultRoomId = null, prefillTransfer = null) => {
+    setSettleModalState({ open: true, defaultRoomId, prefillTransfer });
   };
 
   const handleAuthSuccess = (signedInUser, message) => {
-    const patch = {
-      name: signedInUser.name,
-      email: signedInUser.email,
-    };
-    if (signedInUser.picture) {
-      patch.photoUrl = signedInUser.picture;
+    store.showToast(message);
+    if (signedInUser?.name) {
+      store.refreshAll();
     }
-    store.updateSettings(patch, message);
   };
+
+  if (auth.checking) {
+    return (
+      <div className="auth-shell">
+        <p className="muted-note">Checking session...</p>
+      </div>
+    );
+  }
 
   if (!auth.user) {
     return (
-      <AuthPage
+      <LandingPage
         theme={store.settings.theme}
         onToggleTheme={() =>
           store.updateSettings(
@@ -128,18 +173,18 @@ export default function App() {
             null,
           )
         }
-        onLogin={(creds) => {
-          const res = auth.login(creds);
+        onLogin={async (creds) => {
+          const res = await auth.login(creds);
           if (res.ok) handleAuthSuccess(res.user, `Welcome back, ${res.user.name}`);
           return res;
         }}
-        onSignup={(creds) => {
-          const res = auth.signup(creds);
+        onSignup={async (creds) => {
+          const res = await auth.signup(creds);
           if (res.ok) handleAuthSuccess(res.user, `Account created for ${res.user.name}`);
           return res;
         }}
-        onGoogleSignIn={(info) => {
-          const res = auth.signInWithGoogle(info);
+        onGoogleSignIn={async (credential) => {
+          const res = await auth.signInWithGoogle(credential);
           if (res.ok) handleAuthSuccess(res.user, `Signed in with Google as ${res.user.name}`);
           return res;
         }}
@@ -159,47 +204,65 @@ export default function App() {
     overview: (
       <Overview
         expenses={store.expenses}
-        groups={store.groups}
-        groupMap={store.groupMap}
+        rooms={store.rooms}
         computed={store.computed}
         currency={store.settings.currency}
         searchQuery={searchQuery}
         onNavigate={navigate}
-        onOpenGroup={openGroupDetail}
+        onOpenRoom={openRoomDetail}
         onEditExpense={openEditExpense}
         onOpenSettle={openSettle}
       />
     ),
     groups: (
       <Groups
-        groups={store.groups}
-        expenses={store.expenses}
+        rooms={store.rooms}
+        roomDetails={store.roomDetails}
+        memberNameMap={store.memberNameMap}
         groupStats={store.computed.groupStats}
-        currency={store.settings.currency}
+        currentUserId={auth.user?._id}
         searchQuery={searchQuery}
-        selectedGroupId={selectedGroupId}
-        onSelectGroup={setSelectedGroupId}
-        onOpenCreateGroup={() => setCreateGroupOpen(true)}
-        onAddExpenseForGroup={(groupId) => openAddExpense(groupId)}
+        selectedRoomId={selectedRoomId}
+        onSelectRoom={setSelectedRoomId}
+        onOpenCreateRoom={() => setCreateRoomOpen(true)}
+        onJoinByInviteCode={store.joinRoomByInviteCode}
+        onAddExpenseForRoom={(roomId) => openAddExpense(roomId)}
         onEditExpense={openEditExpense}
-        onToggleSettled={store.toggleExpenseSettled}
         onDeleteExpense={store.deleteExpense}
-        onAddMember={store.addMemberToGroup}
-        onRemoveMember={store.removeMemberFromGroup}
+        onAddMember={store.addMember}
+        onDeactivateMember={store.deactivateMember}
         onOpenSettle={openSettle}
+        onUpdateSettlementStatus={store.updateSettlementStatus}
+        onUpdateRecurringBill={store.updateRecurringBill}
+        onDeleteRecurringBill={store.deleteRecurringBill}
+        onRunDueRecurring={store.runDueRoomRecurring}
+        onShowToast={store.showToast}
       />
     ),
     expenses: (
       <Expenses
         expenses={store.expenses}
-        groups={store.groups}
-        groupMap={store.groupMap}
-        currency={store.settings.currency}
+        rooms={store.rooms}
         searchQuery={searchQuery}
-        onToggleSettled={store.toggleExpenseSettled}
         onEditExpense={openEditExpense}
         onDeleteExpense={store.deleteExpense}
         onOpenAddExpense={() => openAddExpense(null)}
+      />
+    ),
+    personal: (
+      <PersonalPage
+        items={store.personalExpenses}
+        recurringItems={store.recurringPersonal}
+        currency={store.settings.currency}
+        searchQuery={searchQuery}
+        onAdd={store.addPersonalExpense}
+        onUpdate={store.updatePersonalExpense}
+        onDelete={store.deletePersonalExpense}
+        onAddRecurring={store.createRecurringPersonal}
+        onUpdateRecurring={store.updateRecurringPersonal}
+        onDeleteRecurring={store.deleteRecurringPersonal}
+        onRunDueRecurring={store.runDuePersonalRecurring}
+        onShowToast={store.showToast}
       />
     ),
     activity: <ActivityPage activity={store.activity} searchQuery={searchQuery} />,
@@ -207,8 +270,13 @@ export default function App() {
       <SettingsPage
         settings={store.settings}
         onUpdateSettings={store.updateSettings}
-        onClearAllData={store.clearAllData}
-        onLogout={auth.logout}
+        onClearAllData={store.clearLocalSettings}
+        onLogout={() => {
+          setSelectedRoomId(null);
+          setSearchQuery('');
+          store.clearWorkspaceState(null);
+          auth.logout();
+        }}
         onShowToast={store.showToast}
       />
     ),
@@ -258,6 +326,9 @@ export default function App() {
             className="logout-button"
             type="button"
             onClick={() => {
+              setSelectedRoomId(null);
+              setSearchQuery('');
+              store.clearWorkspaceState(null);
               auth.logout();
               store.showToast('Signed out', 'info');
             }}
@@ -305,8 +376,8 @@ export default function App() {
                   page === 'expenses'
                     ? 'Search expenses...'
                     : page === 'groups'
-                      ? 'Search groups or members...'
-                      : 'Search expenses, groups...'
+                      ? 'Search rooms, codes, members...'
+                      : 'Search expenses, rooms...'
                 }
               />
               {searchQuery && (
@@ -320,6 +391,15 @@ export default function App() {
                 </button>
               )}
             </label>
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="Sync with backend"
+              title="Refresh data from MongoDB"
+              onClick={store.refreshAll}
+            >
+              <RefreshCw size={16} className={store.loading ? 'spin' : ''} />
+            </button>
             <button
               className="icon-button"
               type="button"
@@ -337,7 +417,7 @@ export default function App() {
             <button
               className="primary-button"
               type="button"
-              onClick={() => openAddExpense(selectedGroupId)}
+              onClick={() => openAddExpense(selectedRoomId)}
             >
               <Plus size={18} />
               <span>Add expense</span>
@@ -345,40 +425,60 @@ export default function App() {
           </div>
         </header>
 
-        <main className="page-content">{pages[page]}</main>
+        <main className="page-content">
+          {store.apiError && (
+            <div className="api-banner" role="alert">
+              <AlertCircle size={16} />
+              <span>
+                <strong>Backend unreachable:</strong> {store.apiError}. Make sure <code>node server/server.js</code> is running on port 5000.
+              </span>
+              <button className="secondary-button btn-sm" type="button" onClick={store.refreshAll}>
+                Retry
+              </button>
+            </div>
+          )}
+          {pages[page]}
+        </main>
       </div>
 
       <ExpenseModal
         open={expenseModalState.open}
-        onClose={() => setExpenseModalState({ open: false, expense: null, defaultGroupId: null })}
-        groups={store.groups}
-        currency={store.settings.currency}
+        onClose={() => setExpenseModalState({ open: false, expense: null, defaultRoomId: null })}
+        rooms={store.rooms}
+        personalExpenses={store.personalExpenses}
+        currentUserId={auth.user?._id}
+        defaultCurrency={store.settings.currency}
         initialExpense={expenseModalState.expense}
-        defaultGroupId={expenseModalState.defaultGroupId}
+        defaultRoomId={expenseModalState.defaultRoomId}
+        defaultMode={page === 'personal' ? 'personal' : 'room'}
         onSave={handleSaveExpense}
-        onOpenCreateGroup={() => setCreateGroupOpen(true)}
+        onSavePersonal={store.addPersonalExpense}
+        onSaveRecurringRoom={store.createRecurringBill}
+        onSaveRecurringPersonal={store.createRecurringPersonal}
+        onOpenCreateRoom={() => setCreateRoomOpen(true)}
       />
 
       <CreateGroupModal
-        open={createGroupOpen}
-        onClose={() => setCreateGroupOpen(false)}
-        onCreate={(payload) => {
-          const created = store.createGroup(payload);
-          openGroupDetail(created.id);
+        open={createRoomOpen}
+        onClose={() => setCreateRoomOpen(false)}
+        defaultCurrency={store.settings.currency}
+        defaultMemberName={store.settings.name}
+        defaultMemberUpi={store.settings.upiId}
+        onCreate={async (payload) => {
+          const created = await store.createRoom(payload);
+          openRoomDetail(created._id);
         }}
       />
 
       <SettleUpModal
         open={settleModalState.open}
-        onClose={() => setSettleModalState({ open: false, defaultGroupId: null })}
-        groups={store.groups}
-        expenses={store.expenses}
-        groupStats={store.computed.groupStats}
-        currency={store.settings.currency}
-        upiId={store.settings.upiId}
-        defaultGroupId={settleModalState.defaultGroupId}
-        onSettleGroup={store.settleGroup}
-        onSettleAll={store.settleAll}
+        onClose={() =>
+          setSettleModalState({ open: false, defaultRoomId: null, prefillTransfer: null })
+        }
+        rooms={store.rooms}
+        defaultRoomId={settleModalState.defaultRoomId}
+        prefillTransfer={settleModalState.prefillTransfer}
+        onRecordSettlement={store.recordSettlement}
       />
 
       {store.toast && (

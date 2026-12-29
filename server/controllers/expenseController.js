@@ -1,5 +1,4 @@
 import { Expense } from '../models/Expense.js';
-import { Room } from '../models/Room.js';
 import { AppError } from '../utils/AppError.js';
 import { allocateLargestRemainder, toMinorUnits } from '../utils/money.js';
 
@@ -105,7 +104,53 @@ function buildSplits({ room, memberMap, splitType, totalBaseAmount, participantI
         }));
     }
 
-    throw new AppError(`Invalid splitType "${splitType}". Allowed: equal, percentage`, 400);
+    if (splitType === 'exact') {
+        if (!Array.isArray(splits) || splits.length === 0) {
+            throw new AppError('splits array with memberId and amount is required for custom exact split', 400);
+        }
+
+        const seen = new Set();
+        const result = [];
+        let exactSum = 0;
+
+        for (const entry of splits) {
+            const memberId = String(entry?.memberId || '').trim();
+            assertActiveMember(memberMap, memberId, 'Participant');
+
+            if (seen.has(memberId)) {
+                throw new AppError('Duplicate memberId in splits is not allowed', 400);
+            }
+            seen.add(memberId);
+
+            let shareMinor;
+            try {
+                shareMinor = toMinorUnits(entry?.amount, room.currency);
+            } catch (err) {
+                throw new AppError(`Invalid exact amount for member ${memberId}: ${err.message}`, 400);
+            }
+
+            if (!Number.isInteger(shareMinor) || shareMinor < 0) {
+                throw new AppError(`Exact split amount cannot be negative for member ${memberId}`, 400);
+            }
+
+            exactSum += shareMinor;
+            result.push({
+                memberId,
+                baseAmount: shareMinor,
+            });
+        }
+
+        if (exactSum !== totalBaseAmount) {
+            throw new AppError(
+                `Custom split amounts must sum exactly to ${totalBaseAmount} minor units (received ${exactSum})`,
+                400,
+            );
+        }
+
+        return result;
+    }
+
+    throw new AppError(`Invalid splitType "${splitType}". Allowed: equal, percentage, exact`, 400);
 }
 
 function parseTotalMinor(amount, currency) {
@@ -122,7 +167,7 @@ function parseTotalMinor(amount, currency) {
 }
 
 export async function addExpense(req, res) {
-    const { roomId } = req.params;
+    const room = req.room;
     const {
         title,
         amount,
@@ -135,11 +180,6 @@ export async function addExpense(req, res) {
         tipAmount = 0,
         items = [],
     } = req.body || {};
-
-    const room = await Room.findById(roomId);
-    if (!room) {
-        throw new AppError('Room not found', 404);
-    }
 
     const rawIdempotencyKey = req.get('Idempotency-Key');
     const idempotencyKey = rawIdempotencyKey ? rawIdempotencyKey.trim() : undefined;
@@ -181,6 +221,7 @@ export async function addExpense(req, res) {
         currency: room.currency,
         totalBaseAmount,
         paidBy,
+        date: req.body?.date ? new Date(req.body.date) : new Date(),
         splitType,
         splits: computedSplits,
         items: Array.isArray(items) ? items : [],
@@ -202,7 +243,8 @@ export async function addExpense(req, res) {
 }
 
 export async function updateExpense(req, res) {
-    const { roomId, expenseId } = req.params;
+    const room = req.room;
+    const { expenseId } = req.params;
     const {
         title,
         amount,
@@ -213,11 +255,6 @@ export async function updateExpense(req, res) {
         summary,
         receiptUrl,
     } = req.body || {};
-
-    const room = await Room.findById(roomId);
-    if (!room) {
-        throw new AppError('Room not found', 404);
-    }
 
     const expense = await Expense.findOne({ _id: expenseId, roomId: room._id });
     if (!expense) {
@@ -240,6 +277,14 @@ export async function updateExpense(req, res) {
 
     if (receiptUrl !== undefined) {
         expense.receiptUrl = String(receiptUrl || '').trim();
+    }
+
+    if (req.body?.date !== undefined && req.body.date) {
+        const parsedDate = new Date(req.body.date);
+        if (Number.isNaN(parsedDate.getTime())) {
+            throw new AppError('Invalid expense date', 400);
+        }
+        expense.date = parsedDate;
     }
 
     if (paidBy !== undefined && String(paidBy) !== String(expense.paidBy)) {
@@ -273,6 +318,12 @@ export async function updateExpense(req, res) {
             nextSplitsInput = expense.splits.map((s) => ({
                 memberId: String(s.memberId),
                 percentage: s.percentage,
+            }));
+        }
+        if (nextSplitType === 'exact' && !nextSplitsInput) {
+            nextSplitsInput = expense.splits.map((s) => ({
+                memberId: String(s.memberId),
+                amount: s.baseAmount / (10 ** (expense.currency === 'JPY' ? 0 : 2)),
             }));
         }
 
@@ -309,9 +360,10 @@ export async function updateExpense(req, res) {
 }
 
 export async function deleteExpense(req, res) {
-    const { roomId, expenseId } = req.params;
+    const room = req.room;
+    const { expenseId } = req.params;
 
-    const expense = await Expense.findOneAndDelete({ _id: expenseId, roomId });
+    const expense = await Expense.findOneAndDelete({ _id: expenseId, roomId: room._id });
     if (!expense) {
         throw new AppError('Expense not found in this room', 404);
     }

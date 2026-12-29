@@ -1,51 +1,37 @@
 import React, { useMemo } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ReceiptText, Repeat } from 'lucide-react';
 import {
-  CATEGORY_MAP,
+  formatMinorMoney,
   formatMoney,
   formatShortDate,
-  getExpenseDisplayStatus,
 } from '../store/constants.js';
 
 const CIRCUMFERENCE = 2 * Math.PI * 38;
 
 export default function Overview({
   expenses,
-  groups,
-  groupMap,
+  rooms,
   computed,
   currency,
   searchQuery,
   onNavigate,
-  onOpenGroup,
+  onOpenRoom,
   onEditExpense,
   onOpenSettle,
 }) {
   const q = searchQuery.trim().toLowerCase();
 
   const recentExpenses = useMemo(() => {
-    const sorted = [...expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     const filtered = !q
-      ? sorted
-      : sorted.filter((exp) => {
-          const groupName = groupMap[exp.groupId]?.name || '';
-          const catLabel = CATEGORY_MAP[exp.category]?.label || '';
-          return (
-            exp.name.toLowerCase().includes(q) ||
-            groupName.toLowerCase().includes(q) ||
-            exp.paidBy.toLowerCase().includes(q) ||
-            catLabel.toLowerCase().includes(q)
-          );
-        });
+      ? expenses
+      : expenses.filter(
+          (exp) =>
+            exp.title.toLowerCase().includes(q) ||
+            exp.roomName.toLowerCase().includes(q) ||
+            exp.paidByName.toLowerCase().includes(q),
+        );
     return filtered.slice(0, 5);
-  }, [expenses, groupMap, q]);
-
-  const activeGroupCount = groups.length;
-  const openCount = expenses.filter((e) => e.status !== 'settled').length;
-  const sharePct =
-    computed.totalVolume > 0
-      ? Math.round((computed.userShareTotal / computed.totalVolume) * 100)
-      : 0;
+  }, [expenses, q]);
 
   let offset = 0;
   const donutSegments = computed.spendingSlices.map((slice) => {
@@ -55,54 +41,65 @@ export default function Overview({
     return seg;
   });
 
-  const balanceLabel = computed.netBalance >= 0 ? 'Net owed to you' : 'Net you owe';
-  const monthLabel = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-
   return (
     <>
-      <section className="summary-grid" aria-label="Financial summary">
+      <section className="summary-grid four-col" aria-label="Financial summary">
         <article className="summary-card">
           <div className="card-label">
-            <span>{balanceLabel}</span>
-            <span className={`metric-badge ${computed.netBalance >= 0 ? 'positive' : 'negative-badge'}`}>
-              {openCount} open
+            <span>You are owed</span>
+            <span className="metric-badge positive">Gets back</span>
+          </div>
+          <div>
+            <strong className={computed.userOwedTotal > 0 ? 'positive' : ''}>
+              {formatMoney(computed.userOwedTotal, currency)}
+            </strong>
+            <p>Across {rooms.length} room{rooms.length === 1 ? '' : 's'}</p>
+          </div>
+        </article>
+
+        <article className="summary-card">
+          <div className="card-label">
+            <span>You have to pay</span>
+            <span className={`metric-badge ${computed.userToPayTotal > 0 ? 'negative-badge' : 'positive'}`}>
+              {computed.userToPayTotal > 0 ? 'Due' : 'Clear'}
             </span>
           </div>
           <div>
-            <strong className={computed.netBalance < 0 ? 'negative' : ''}>
-              {formatMoney(Math.abs(computed.netBalance), currency)}
+            <strong className={computed.userToPayTotal > 0 ? 'negative' : ''}>
+              {formatMoney(computed.userToPayTotal, currency)}
             </strong>
             <p>
-              {formatMoney(computed.owedToYou, currency)} in · {formatMoney(computed.youOwe, currency)} out
+              Net: {computed.userNetBalance >= 0 ? '+' : ''}
+              {formatMoney(computed.userNetBalance, currency)}
             </p>
           </div>
         </article>
 
         <article className="summary-card">
           <div className="card-label">
-            <span>Your share</span>
-            <span className="metric-badge">{sharePct}% share</span>
-          </div>
-          <div>
-            <strong>{formatMoney(computed.userShareTotal, currency)}</strong>
-            <p>Across {activeGroupCount} active group{activeGroupCount === 1 ? '' : 's'}</p>
-          </div>
-        </article>
-
-        <article className="summary-card">
-          <div className="card-label">
-            <span>Total tracked</span>
+            <span>Transactions needed</span>
             <span className="metric-badge">
-              {expenses.length} expense{expenses.length === 1 ? '' : 's'}
+              {computed.userTransactionsNeeded} yours
             </span>
           </div>
           <div>
-            <strong>{formatMoney(computed.totalVolume, currency)}</strong>
-            <p>
-              {computed.pendingAmount > 0
-                ? `${formatMoney(computed.pendingAmount, currency)} pending split`
-                : 'All splits up to date'}
-            </p>
+            <strong>{computed.openTransferCount}</strong>
+            <p>Minimal transfers to settle all rooms</p>
+          </div>
+        </article>
+
+        <article
+          className="summary-card clickable-card"
+          onClick={() => onNavigate('personal')}
+          title="Open Personal Expenses"
+        >
+          <div className="card-label">
+            <span>Personal expenses</span>
+            <span className="metric-badge">Private</span>
+          </div>
+          <div>
+            <strong>{formatMoney(computed.personalTotal, currency)}</strong>
+            <p>Not linked to any room</p>
           </div>
         </article>
       </section>
@@ -111,11 +108,11 @@ export default function Overview({
         <article className="panel activity-panel">
           <div className="panel-header">
             <div>
-              <h2>Recent activity</h2>
+              <h2>Recent expenses</h2>
               <p>
                 {q
                   ? `Showing matches for "${searchQuery}"`
-                  : 'Latest shared expenses and settlements'}
+                  : 'Latest shared expenses saved in MongoDB'}
               </p>
             </div>
             <button className="text-button" type="button" onClick={() => onNavigate('expenses')}>
@@ -127,7 +124,7 @@ export default function Overview({
               <div className="empty-state">
                 <p>
                   {expenses.length === 0
-                    ? 'No expenses yet. Create a group and add your first expense.'
+                    ? 'No expenses yet. Create a room and add your first expense.'
                     : 'No expenses match your search.'}
                 </p>
               </div>
@@ -139,44 +136,47 @@ export default function Overview({
                     <th>Date</th>
                     <th>Paid by</th>
                     <th className="align-right">Amount</th>
-                    <th className="align-right">Status</th>
+                    <th className="align-right">Split</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {recentExpenses.map((exp) => {
-                    const cat = CATEGORY_MAP[exp.category] || CATEGORY_MAP.other;
-                    const Icon = cat.icon;
-                    const groupName = groupMap[exp.groupId]?.name || 'Unassigned';
-                    const statusInfo = getExpenseDisplayStatus(exp);
-                    return (
-                      <tr
-                        key={exp.id}
-                        className="clickable-row"
-                        onClick={() => onEditExpense(exp)}
-                        title="Click to edit expense"
-                      >
-                        <td>
-                          <div className="expense-name">
-                            <span className="expense-icon">
-                              <Icon size={18} />
-                            </span>
-                            <div>
-                              <strong>{exp.name}</strong>
-                              <span>{groupName}</span>
-                            </div>
-                          </div>
-                        </td>
-                        <td>{formatShortDate(exp.date)}</td>
-                        <td>{exp.paidBy}</td>
-                        <td className="align-right amount">{formatMoney(exp.amount, currency)}</td>
-                        <td className="align-right">
-                          <span className={`status ${statusInfo.className}`}>
-                            {statusInfo.label}
+                  {recentExpenses.map((exp) => (
+                    <tr
+                      key={exp._id}
+                      className="clickable-row"
+                      onClick={() => onEditExpense(exp)}
+                      title="Click to edit expense"
+                    >
+                      <td>
+                        <div className="expense-name">
+                          <span className="expense-icon">
+                            <ReceiptText size={18} />
                           </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          <div>
+                            <strong>
+                              {exp.title}
+                              {exp.recurringBillId && (
+                                <span className="recurring-badge">
+                                  <Repeat size={10} /> Recurring
+                                </span>
+                              )}
+                            </strong>
+                            <span>{exp.roomName}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{formatShortDate(exp.date || exp.createdAt)}</td>
+                      <td>{exp.paidByName}</td>
+                      <td className="align-right amount">
+                        {formatMinorMoney(exp.totalBaseAmount, exp.currency)}
+                      </td>
+                      <td className="align-right">
+                        <span className="status pending">
+                          {exp.splitType} ({exp.splits?.length || 0})
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             )}
@@ -186,11 +186,11 @@ export default function Overview({
         <div className="right-column">
           <article className="panel spending-panel">
             <div className="panel-header compact">
-              <h2>Monthly spending</h2>
-              <span>{monthLabel}</span>
+              <h2>Spending by room</h2>
+              <span>{rooms.length} room{rooms.length === 1 ? '' : 's'}</span>
             </div>
             <div className="donut">
-              <svg viewBox="0 0 100 100" aria-label="Monthly spending chart">
+              <svg viewBox="0 0 100 100" aria-label="Spending by room chart">
                 <circle
                   cx="50"
                   cy="50"
@@ -228,7 +228,7 @@ export default function Overview({
                       <i className={slice.colorClass} />
                       {slice.label}
                     </span>
-                    <strong>{formatMoney(slice.amount, currency, { decimals: 0 })}</strong>
+                    <strong>{formatMoney(slice.amount, slice.currency, { decimals: 0 })}</strong>
                   </div>
                 ))
               )}
@@ -237,55 +237,42 @@ export default function Overview({
 
           <article className="panel balance-panel">
             <div className="panel-header compact">
-              <h2>Balance overview</h2>
+              <h2>Room overview</h2>
               <button
                 className="text-button"
                 type="button"
-                onClick={() => onOpenSettle(null)}
+                onClick={() => onOpenSettle(null, null)}
               >
                 Settle up
               </button>
             </div>
             <div className="balance-list">
-              {groups.length === 0 ? (
+              {rooms.length === 0 ? (
                 <p className="muted-note" style={{ padding: '20px 0' }}>
-                  No groups yet. Create a group to track balances.
+                  No rooms yet. Create a room to track balances.
                 </p>
               ) : (
-                groups.map((group) => {
-                  const gs = computed.groupStats[group.id] || {
-                    netBalance: 0,
-                    pendingAmount: 0,
+                rooms.map((room) => {
+                  const gs = computed.groupStats[room._id] || {
+                    totalSpent: 0,
+                    suggestedCount: 0,
                   };
-                  let subtitle = 'All settled up';
-                  let valueText = formatMoney(0, currency, { decimals: 0 });
-                  let valueClass = '';
-
-                  if (gs.netBalance > 0.01) {
-                    subtitle = 'Owed to you';
-                    valueText = formatMoney(gs.netBalance, currency, { decimals: 0, showPlus: true });
-                    valueClass = 'positive';
-                  } else if (gs.netBalance < -0.01) {
-                    subtitle = 'You owe';
-                    valueText = formatMoney(gs.netBalance, currency, { decimals: 0 });
-                    valueClass = 'negative';
-                  } else if (gs.pendingAmount > 0.01) {
-                    subtitle = 'Pending split';
-                    valueText = formatMoney(gs.pendingAmount, currency, { decimals: 0 });
-                  }
-
                   return (
                     <button
-                      key={group.id}
+                      key={room._id}
                       type="button"
                       className="balance-row-btn"
-                      onClick={() => onOpenGroup(group.id)}
+                      onClick={() => onOpenRoom(room._id)}
                     >
                       <span>
-                        <strong>{group.name}</strong>
-                        <small>{subtitle}</small>
+                        <strong>{room.name}</strong>
+                        <small>
+                          {gs.suggestedCount === 0
+                            ? 'All settled up'
+                            : `${gs.suggestedCount} transfer${gs.suggestedCount === 1 ? '' : 's'} due`}
+                        </small>
                       </span>
-                      <b className={valueClass}>{valueText}</b>
+                      <b>{formatMoney(gs.totalSpent, room.currency, { decimals: 0 })}</b>
                     </button>
                   );
                 })

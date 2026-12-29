@@ -106,9 +106,13 @@ const expenseSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             required: [true, 'paidBy is required'],
         },
+        date: {
+            type: Date,
+            default: Date.now,
+        },
         splitType: {
             type: String,
-            enum: ['equal', 'percentage', 'itemized'],
+            enum: ['equal', 'percentage', 'exact', 'itemized'],
             default: 'equal',
         },
         splits: {
@@ -145,6 +149,14 @@ const expenseSchema = new mongoose.Schema(
             type: String,
             trim: true,
         },
+        recurringBillId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'RecurringBill',
+        },
+        billingPeriodKey: {
+            type: String,
+            trim: true,
+        },
         editHistory: {
             type: [editHistorySchema],
             default: [],
@@ -158,6 +170,17 @@ expenseSchema.index(
     {
         unique: true,
         partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+    },
+);
+
+expenseSchema.index(
+    { recurringBillId: 1, billingPeriodKey: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            recurringBillId: { $type: 'objectId' },
+            billingPeriodKey: { $type: 'string' },
+        },
     },
 );
 

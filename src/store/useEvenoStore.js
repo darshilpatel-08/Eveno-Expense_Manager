@@ -1,499 +1,728 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { evenoApi } from '../services/api.js';
 import {
-  CATEGORY_MAP,
-  formatMoney,
-  getExpenseNetBalance,
-  getExpenseUserShare,
+  ROOM_CHART_PALETTE,
+  formatMinorMoney,
+  fromMinorUnits,
   makeId,
-  todayIsoDate,
 } from './constants.js';
 
-const STORAGE_KEY = 'eveno-app-state-v3';
+const THEME_KEY = 'eveno-theme-v1';
 
-function createInitialState() {
+function createInitialSettings(authUser = null) {
+  let savedTheme = 'light';
+  try {
+    savedTheme = window.localStorage.getItem(THEME_KEY) || 'light';
+  } catch {
+    savedTheme = 'light';
+  }
   return {
-    settings: {
-      name: '',
-      email: '',
-      currency: 'INR',
-      photoUrl: '',
-      theme: 'light',
-      upiId: '',
-      notifications: {
-        expenseAdded: true,
-        settlementReceived: true,
-        weeklyDigest: false,
-        reminders: true,
-      },
-      security: {
-        twoFactor: false,
-        sessionTimeout: '30m',
-        lastPasswordChange: '',
-      },
+    name: authUser?.name || '',
+    email: authUser?.email || '',
+    currency: 'INR',
+    photoUrl: authUser?.photoUrl || '',
+    theme: savedTheme,
+    upiId: authUser?.upiId || '',
+    notifications: {
+      expenseAdded: true,
+      settlementReceived: true,
+      weeklyDigest: false,
+      reminders: true,
     },
-    groups: [],
-    expenses: [],
-    activity: [],
+    security: {
+      twoFactor: false,
+      sessionTimeout: '30m',
+      lastPasswordChange: '',
+    },
   };
 }
 
-function loadState() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw);
-    const defaults = createInitialState();
-    return {
-      settings: {
-        ...defaults.settings,
-        ...parsed.settings,
-        notifications: { ...defaults.settings.notifications, ...parsed.settings?.notifications },
-        security: { ...defaults.settings.security, ...parsed.settings?.security },
-      },
-      groups: Array.isArray(parsed.groups) ? parsed.groups : [],
-      expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
-      activity: Array.isArray(parsed.activity) ? parsed.activity : [],
-    };
-  } catch {
-    return createInitialState();
-  }
-}
-
-export function useEvenoStore() {
-  const [state, setState] = useState(loadState);
+export function useEvenoStore(authUser) {
+  const userId = authUser?._id || null;
+  const [settings, setSettings] = useState(() => createInitialSettings(authUser));
+  const [rooms, setRooms] = useState([]);
+  const [roomDetails, setRoomDetails] = useState({});
+  const [personalExpenses, setPersonalExpenses] = useState([]);
+  const [recurringPersonal, setRecurringPersonal] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
   const [toast, setToast] = useState(null);
 
   const showToast = useCallback((message, tone = 'success') => {
-    const id = makeId('toast');
-    setToast({ id, message, tone });
+    setToast({ id: makeId('toast'), message, tone });
   }, []);
 
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = window.setTimeout(() => setToast(null), 3000);
+    const timer = window.setTimeout(() => setToast(null), 3500);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // Persist only theme globally; clear all room/expense/profile state on logout or user switch
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [state]);
-
-  useEffect(() => {
-    const isDark = state.settings.theme === 'dark';
+    const isDark = settings.theme === 'dark';
     document.documentElement.classList.toggle('dark', isDark);
+    try {
+      window.localStorage.setItem(THEME_KEY, settings.theme);
+    } catch {
+      // Ignore storage errors
+    }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', isDark ? '#0d1117' : '#f8fafc');
     }
-  }, [state.settings.theme]);
+  }, [settings.theme]);
 
-  const groupMap = useMemo(
-    () => Object.fromEntries(state.groups.map((g) => [g.id, g])),
-    [state.groups],
+  const clearWorkspaceState = useCallback((nextUser = null) => {
+    setRooms([]);
+    setRoomDetails({});
+    setPersonalExpenses([]);
+    setRecurringPersonal([]);
+    setApiError('');
+    setSettings(createInitialSettings(nextUser));
+  }, []);
+
+  const fetchSingleRoom = useCallback(
+    async (roomId) => {
+      try {
+        const [detailRes, balancesRes, recurringRes] = await Promise.all([
+          evenoApi.getRoom(roomId),
+          evenoApi.getBalances(roomId),
+          evenoApi.listRecurringBills(roomId).catch(() => ({ data: { recurringBills: [] } })),
+        ]);
+        const fetchedRoom = detailRes.data.room;
+        setRooms((prev) => {
+          const exists = prev.some((r) => r._id === fetchedRoom._id);
+          if (!exists) return [fetchedRoom, ...prev];
+          return prev.map((r) => (r._id === fetchedRoom._id ? fetchedRoom : r));
+        });
+        setRoomDetails((prev) => ({
+          ...prev,
+          [roomId]: {
+            expenses: detailRes.data.expenses || [],
+            settlements: detailRes.data.settlements || [],
+            balancesData: balancesRes.data,
+            recurringBills: recurringRes.data.recurringBills || [],
+          },
+        }));
+        return fetchedRoom;
+      } catch (err) {
+        if (err.status === 403) {
+          setRooms((prev) => prev.filter((r) => r._id !== roomId));
+          setRoomDetails((prev) => {
+            const copy = { ...prev };
+            delete copy[roomId];
+            return copy;
+          });
+          showToast('Access denied (403): you are not a member of this room.', 'info');
+        }
+        throw err;
+      }
+    },
+    [showToast],
   );
+
+  const refreshAll = useCallback(async () => {
+    if (!userId) {
+      setRooms([]);
+      setRoomDetails({});
+      setPersonalExpenses([]);
+      setApiError('');
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setApiError('');
+    try {
+      const [roomsRes, personalRes, recurringPersonalRes] = await Promise.all([
+        evenoApi.listRooms(),
+        evenoApi.listPersonalExpenses(),
+        evenoApi.listRecurringPersonal().catch(() => ({ data: { recurringPersonal: [] } })),
+      ]);
+      const list = roomsRes.data.rooms || [];
+      setRooms(list);
+      setPersonalExpenses(personalRes.data.personalExpenses || []);
+      setRecurringPersonal(recurringPersonalRes.data.recurringPersonal || []);
+
+      const entries = await Promise.all(
+        list.map(async (room) => {
+          try {
+            const [detailRes, balancesRes, recurringRes] = await Promise.all([
+              evenoApi.getRoom(room._id),
+              evenoApi.getBalances(room._id),
+              evenoApi.listRecurringBills(room._id).catch(() => ({ data: { recurringBills: [] } })),
+            ]);
+            return [
+              room._id,
+              {
+                expenses: detailRes.data.expenses || [],
+                settlements: detailRes.data.settlements || [],
+                balancesData: balancesRes.data,
+                recurringBills: recurringRes.data.recurringBills || [],
+              },
+            ];
+          } catch (err) {
+            if (err.status === 403) return null;
+            throw err;
+          }
+        }),
+      );
+
+      setRoomDetails(Object.fromEntries(entries.filter(Boolean)));
+    } catch (err) {
+      if (err.status === 403) {
+        setApiError('Access denied (403): you do not have permission to view this resource.');
+      } else {
+        setApiError(err.message || 'Unable to connect to the backend API (http://localhost:5000).');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  // Whenever auth user changes (login / logout / switch account), wipe state first then reload scoped data
+  useEffect(() => {
+    clearWorkspaceState(authUser);
+    if (userId) {
+      refreshAll();
+    }
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const roomMap = useMemo(
+    () => Object.fromEntries(rooms.map((r) => [r._id, r])),
+    [rooms],
+  );
+
+  const memberNameMap = useMemo(() => {
+    const map = {};
+    for (const room of rooms) {
+      for (const member of room.members || []) {
+        map[String(member._id)] = member;
+      }
+    }
+    return map;
+  }, [rooms]);
+
+  const expenses = useMemo(() => {
+    const list = [];
+    for (const room of rooms) {
+      const detail = roomDetails[room._id];
+      for (const exp of detail?.expenses || []) {
+        list.push({
+          ...exp,
+          roomName: room.name,
+          roomCurrency: room.currency,
+          paidByName: memberNameMap[String(exp.paidBy)]?.name || 'Unknown',
+          amount: fromMinorUnits(exp.totalBaseAmount, exp.currency || room.currency),
+        });
+      }
+    }
+    return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }, [rooms, roomDetails, memberNameMap]);
+
+  const settlements = useMemo(() => {
+    const list = [];
+    for (const room of rooms) {
+      const detail = roomDetails[room._id];
+      for (const s of detail?.settlements || []) {
+        list.push({
+          ...s,
+          roomName: room.name,
+          roomCurrency: room.currency,
+          fromName: memberNameMap[String(s.fromMemberId)]?.name || 'Unknown',
+          toName: memberNameMap[String(s.toMemberId)]?.name || 'Unknown',
+          amount: fromMinorUnits(s.baseAmount, s.currency || room.currency),
+        });
+      }
+    }
+    return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }, [rooms, roomDetails, memberNameMap]);
+
+  const activity = useMemo(() => {
+    const events = [];
+
+    for (const exp of expenses) {
+      events.push({
+        id: `exp-create-${exp._id}`,
+        type: 'expense',
+        title: `${exp.title} was added`,
+        detail: `${exp.paidByName} · ${exp.roomName} · ${formatMinorMoney(exp.totalBaseAmount, exp.currency)}`,
+        timestamp: exp.createdAt,
+        tone: 'coral',
+      });
+      for (let i = 0; i < (exp.editHistory || []).length; i += 1) {
+        const entry = exp.editHistory[i];
+        events.push({
+          id: `exp-edit-${exp._id}-${i}`,
+          type: 'expense',
+          title: `${exp.title} was edited`,
+          detail: `${exp.roomName} · ${entry.summary}`,
+          timestamp: entry.editedAt || exp.updatedAt,
+          tone: 'blue',
+        });
+      }
+    }
+
+    for (const s of settlements) {
+      events.push({
+        id: `settle-${s._id}`,
+        type: 'settlement',
+        title:
+          s.status === 'completed'
+            ? `${s.fromName} paid ${s.toName}`
+            : `Pending payment: ${s.fromName} → ${s.toName}`,
+        detail: `${s.roomName} · ${formatMinorMoney(s.baseAmount, s.currency)}${s.note ? ` · ${s.note}` : ''}`,
+        timestamp: s.updatedAt || s.createdAt,
+        tone: s.status === 'completed' ? 'green' : 'blue',
+      });
+    }
+
+    for (const room of rooms) {
+      events.push({
+        id: `room-create-${room._id}`,
+        type: 'group',
+        title: `Room "${room.name}" created`,
+        detail: `${room.members.length} members · Code: ${room.inviteCode}`,
+        timestamp: room.createdAt,
+        tone: 'blue',
+      });
+    }
+
+    return events.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+  }, [expenses, settlements, rooms]);
 
   const computed = useMemo(() => {
     let totalVolume = 0;
-    let userShareTotal = 0;
-    let netBalance = 0;
-    let owedToYou = 0;
-    let youOwe = 0;
-    let pendingAmount = 0;
-    const categoryTotals = {};
+    let totalMembers = 0;
+    let pendingSettlementCount = 0;
+    let openTransferCount = 0;
+    let userOwedTotal = 0;
+    let userToPayTotal = 0;
+    let userTransactionsNeeded = 0;
     const groupStats = {};
 
-    for (const group of state.groups) {
-      groupStats[group.id] = {
-        totalSpent: 0,
-        netBalance: 0,
-        pendingAmount: 0,
-        openCount: 0,
-        expenseCount: 0,
+    for (const room of rooms) {
+      const detail = roomDetails[room._id];
+      const roomExpenses = detail?.expenses || [];
+      const roomSettlements = detail?.settlements || [];
+      const balancesData = detail?.balancesData;
+
+      const roomTotalMinor = roomExpenses.reduce((acc, e) => acc + (e.totalBaseAmount || 0), 0);
+      const roomTotal = fromMinorUnits(roomTotalMinor, room.currency);
+      const pendingCount = roomSettlements.filter((s) => s.status === 'pending').length;
+      const suggested = balancesData?.settlements || [];
+      const balances = balancesData?.balances || [];
+
+      const myMember = room.members.find(
+        (m) => m.userId && userId && String(m.userId) === String(userId),
+      );
+      const myMemberId = myMember ? String(myMember._id) : null;
+      const myBalanceEntry = myMemberId
+        ? balances.find((b) => String(b.memberId) === myMemberId)
+        : null;
+      const myNetMinor = myBalanceEntry?.netBaseAmount || 0;
+      const myShareMinor = myMemberId
+        ? roomExpenses.reduce((acc, exp) => {
+            const mine = (exp.splits || []).find(
+              (s) => String(s.memberId) === myMemberId,
+            );
+            return acc + (mine ? Number(mine.baseAmount) || 0 : 0);
+          }, 0)
+        : 0;
+      const myShare = fromMinorUnits(myShareMinor, room.currency);
+      const myOwed = myNetMinor > 0 ? fromMinorUnits(myNetMinor, room.currency) : 0;
+      const myToPay = myNetMinor < 0 ? fromMinorUnits(Math.abs(myNetMinor), room.currency) : 0;
+      const myTransfers = myMemberId
+        ? suggested.filter(
+            (t) =>
+              String(t.fromMemberId) === myMemberId ||
+              String(t.toMemberId) === myMemberId,
+          ).length
+        : 0;
+
+      totalVolume += roomTotal;
+      totalMembers += room.members.length;
+      pendingSettlementCount += pendingCount;
+      openTransferCount += suggested.length;
+      userOwedTotal += myOwed;
+      userToPayTotal += myToPay;
+      userTransactionsNeeded += myTransfers;
+
+      groupStats[room._id] = {
+        totalSpent: roomTotal,
+        totalSpentMinor: roomTotalMinor,
+        myShare,
+        myShareMinor,
+        expenseCount: roomExpenses.length,
+        pendingCount,
+        suggestedCount: suggested.length,
+        myNetMinor,
+        myOwed,
+        myToPay,
+        myTransfers,
+        zeroSumCheck: balancesData?.zeroSumCheck ?? true,
+        whatsappSummary: balancesData?.whatsappSummary || '',
+        optimization: balancesData?.optimization || null,
+        pendingSettlementsCount: balancesData?.pendingSettlementsCount || 0,
+        hasPendingSettlements: Boolean(balancesData?.hasPendingSettlements),
+        balances,
+        settlements: suggested,
       };
     }
 
-    for (const exp of state.expenses) {
-      const group = groupMap[exp.groupId];
-      const share = getExpenseUserShare(exp, group);
-      const net = getExpenseNetBalance(exp, group);
+    const personalTotal = personalExpenses
+      .filter((p) => (p.type || 'expense') === 'expense')
+      .reduce((acc, p) => acc + fromMinorUnits(p.baseAmount, p.currency), 0);
 
-      totalVolume += exp.amount;
-      userShareTotal += share;
-
-      if (exp.status === 'open') {
-        netBalance += net;
-        if (net > 0) owedToYou += net;
-        if (net < 0) youOwe += Math.abs(net);
-      } else if (exp.status === 'pending') {
-        pendingAmount += Math.abs(net);
-      }
-
-      const catKey = exp.category === 'utilities' ? 'utilities' : (CATEGORY_MAP[exp.category] ? exp.category : 'other');
-      categoryTotals[catKey] = (categoryTotals[catKey] || 0) + exp.amount;
-
-      if (groupStats[exp.groupId]) {
-        const gs = groupStats[exp.groupId];
-        gs.totalSpent += exp.amount;
-        gs.expenseCount += 1;
-        if (exp.status === 'open') {
-          gs.netBalance += net;
-          gs.openCount += 1;
-        } else if (exp.status === 'pending') {
-          gs.pendingAmount += Math.abs(net);
-          gs.openCount += 1;
-        }
-      }
-    }
-
-    const spendingSlices = ['travel', 'groceries', 'dining', 'utilities', 'other']
-      .filter((key) => (categoryTotals[key] || 0) > 0)
-      .map((key) => ({
-        key,
-        label: CATEGORY_MAP[key].label,
-        colorClass: CATEGORY_MAP[key].colorClass,
-        stroke: CATEGORY_MAP[key].stroke,
-        amount: categoryTotals[key],
-        percent: totalVolume > 0 ? (categoryTotals[key] / totalVolume) * 100 : 0,
-      }));
+    const spendingSlices = rooms
+      .map((room, idx) => {
+        const gs = groupStats[room._id];
+        const palette = ROOM_CHART_PALETTE[idx % ROOM_CHART_PALETTE.length];
+        return {
+          key: room._id,
+          label: room.name,
+          colorClass: palette.colorClass,
+          stroke: palette.stroke,
+          amount: gs?.totalSpent || 0,
+          currency: room.currency,
+          percent: totalVolume > 0 ? ((gs?.totalSpent || 0) / totalVolume) * 100 : 0,
+        };
+      })
+      .filter((s) => s.amount > 0);
 
     return {
       totalVolume,
-      userShareTotal,
-      netBalance,
-      owedToYou,
-      youOwe,
-      pendingAmount,
+      totalMembers,
+      pendingSettlementCount,
+      openTransferCount,
+      userOwedTotal,
+      userToPayTotal,
+      userNetBalance: userOwedTotal - userToPayTotal,
+      userTransactionsNeeded,
+      personalTotal,
       spendingSlices,
       groupStats,
     };
-  }, [state.expenses, state.groups, groupMap]);
+  }, [rooms, roomDetails, personalExpenses, userId]);
 
-  const appendActivity = (prev, entry) => [
-    { id: makeId('act'), timestamp: new Date().toISOString(), ...entry },
-    ...prev.activity,
-  ];
+  const createRoom = useCallback(
+    async ({ name, currency, members }) => {
+      const res = await evenoApi.createRoom({ name, currency, members });
+      const room = res.data.room;
+      await fetchSingleRoom(room._id);
+      showToast(`Created room "${room.name}"`);
+      return room;
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  const joinRoomByInviteCode = useCallback(
+    async (inviteCode) => {
+      const res = await evenoApi.joinRoom(inviteCode);
+      const room = res.data.room;
+      await fetchSingleRoom(room._id);
+      showToast(res.alreadyMember ? `Opened room "${room.name}"` : `Joined room "${room.name}"`);
+      return room;
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  const addMember = useCallback(
+    async (roomId, { name, upiId, email }) => {
+      await evenoApi.addMember(roomId, { name, upiId, email });
+      await fetchSingleRoom(roomId);
+      showToast(`${name.trim()} added to room`);
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  const deactivateMember = useCallback(
+    async (roomId, memberId, memberName) => {
+      await evenoApi.deactivateMember(roomId, memberId);
+      await fetchSingleRoom(roomId);
+      showToast(`${memberName || 'Member'} deactivated`, 'info');
+    },
+    [fetchSingleRoom, showToast],
+  );
 
   const addExpense = useCallback(
-    (payload) => {
-      let created = false;
-      setState((prev) => {
-        const group = prev.groups.find((g) => g.id === payload.groupId) || prev.groups[0];
-        if (!group) return prev;
-        created = true;
-        const expense = {
-          id: makeId('exp'),
-          name: payload.name.trim(),
-          groupId: group.id,
-          date: payload.date || todayIsoDate(),
-          paidBy: payload.paidBy || 'You',
-          amount: Number(payload.amount),
-          category: payload.category || 'other',
-          status: payload.status || 'open',
-          splitAmong:
-            payload.splitAmong && payload.splitAmong.length > 0
-              ? payload.splitAmong
-              : group.members,
-        };
-        return {
-          ...prev,
-          expenses: [expense, ...prev.expenses],
-          activity: appendActivity(prev, {
-            type: 'expense',
-            title: `${expense.name} was added`,
-            detail: `${expense.paidBy} · ${group.name} · ${formatMoney(expense.amount, prev.settings.currency)}`,
-            tone: 'coral',
-          }),
-        };
-      });
-      if (created) {
-        showToast('Expense added');
-      } else {
-        showToast('Create a group first', 'info');
-      }
+    async (roomId, payload, idempotencyKey) => {
+      const key = idempotencyKey || makeId('idem');
+      const res = await evenoApi.addExpense(roomId, payload, key);
+      await fetchSingleRoom(roomId);
+      showToast(res.idempotentReplay ? 'Expense already recorded' : 'Expense saved to database');
+      return res.data.expense;
     },
-    [showToast],
+    [fetchSingleRoom, showToast],
   );
 
   const updateExpense = useCallback(
-    (id, payload) => {
-      setState((prev) => {
-        const target = prev.expenses.find((e) => e.id === id);
-        if (!target) return prev;
-        const group = prev.groups.find((g) => g.id === (payload.groupId || target.groupId));
-        const updated = {
-          ...target,
-          ...payload,
-          name: (payload.name ?? target.name).trim(),
-          amount: payload.amount !== undefined ? Number(payload.amount) : target.amount,
-          splitAmong:
-            payload.splitAmong && payload.splitAmong.length > 0
-              ? payload.splitAmong
-              : target.splitAmong,
-        };
-        return {
-          ...prev,
-          expenses: prev.expenses.map((e) => (e.id === id ? updated : e)),
-          activity: appendActivity(prev, {
-            type: 'expense',
-            title: `${updated.name} was updated`,
-            detail: `${group?.name || 'Group'} · ${formatMoney(updated.amount, prev.settings.currency)}`,
-            tone: 'blue',
-          }),
-        };
-      });
+    async (roomId, expenseId, payload) => {
+      const res = await evenoApi.updateExpense(roomId, expenseId, payload);
+      await fetchSingleRoom(roomId);
       showToast('Expense updated');
+      return res.data.expense;
     },
-    [showToast],
+    [fetchSingleRoom, showToast],
   );
 
   const deleteExpense = useCallback(
-    (id) => {
-      setState((prev) => {
-        const target = prev.expenses.find((e) => e.id === id);
-        if (!target) return prev;
-        const group = prev.groups.find((g) => g.id === target.groupId);
-        return {
-          ...prev,
-          expenses: prev.expenses.filter((e) => e.id !== id),
-          activity: appendActivity(prev, {
-            type: 'expense',
-            title: `${target.name} was deleted`,
-            detail: `${group?.name || 'Group'} · ${formatMoney(target.amount, prev.settings.currency)}`,
-            tone: 'coral',
-          }),
-        };
-      });
+    async (roomId, expenseId) => {
+      await evenoApi.deleteExpense(roomId, expenseId);
+      await fetchSingleRoom(roomId);
       showToast('Expense deleted', 'info');
     },
-    [showToast],
+    [fetchSingleRoom, showToast],
   );
 
-  const toggleExpenseSettled = useCallback(
-    (id) => {
-      let nextStatus = 'settled';
-      setState((prev) => {
-        const target = prev.expenses.find((e) => e.id === id);
-        if (!target) return prev;
-        nextStatus = target.status === 'settled' ? 'open' : 'settled';
-        const group = prev.groups.find((g) => g.id === target.groupId);
-        return {
-          ...prev,
-          expenses: prev.expenses.map((e) => (e.id === id ? { ...e, status: nextStatus } : e)),
-          activity: appendActivity(prev, {
-            type: 'settlement',
-            title:
-              nextStatus === 'settled'
-                ? `${target.name} was settled`
-                : `${target.name} was reopened`,
-            detail: `${group?.name || 'Group'} · ${formatMoney(target.amount, prev.settings.currency)}`,
-            tone: nextStatus === 'settled' ? 'green' : 'blue',
-          }),
-        };
-      });
-      showToast(nextStatus === 'settled' ? 'Marked as settled' : 'Marked as unsettled');
-    },
-    [showToast],
-  );
-
-  const createGroup = useCallback(
-    ({ name, icon, color, members }) => {
-      const cleanedMembers = Array.from(
-        new Set(['You', ...(members || []).map((m) => m.trim()).filter(Boolean)]),
-      );
-      const group = {
-        id: makeId('grp'),
-        name: name.trim(),
-        icon: icon || 'briefcase',
-        color: color || 'coral',
-        members: cleanedMembers,
-      };
-      setState((prev) => ({
-        ...prev,
-        groups: [...prev.groups, group],
-        activity: appendActivity(prev, {
-          type: 'group',
-          title: `${group.name} group created`,
-          detail: `${group.members.length} members`,
-          tone: 'blue',
-        }),
-      }));
-      showToast(`Created "${group.name}"`);
-      return group;
-    },
-    [showToast],
-  );
-
-  const addMemberToGroup = useCallback(
-    (groupId, memberName) => {
-      const clean = memberName.trim();
-      if (!clean) return;
-      let added = false;
-      setState((prev) => {
-        const group = prev.groups.find((g) => g.id === groupId);
-        if (!group || group.members.some((m) => m.toLowerCase() === clean.toLowerCase())) {
-          return prev;
-        }
-        added = true;
-        return {
-          ...prev,
-          groups: prev.groups.map((g) =>
-            g.id === groupId ? { ...g, members: [...g.members, clean] } : g,
-          ),
-          activity: appendActivity(prev, {
-            type: 'member',
-            title: `${clean} joined ${group.name}`,
-            detail: 'Added to expense group',
-            tone: 'blue',
-          }),
-        };
-      });
-      if (added) {
-        showToast(`${clean} added to group`);
-      } else {
-        showToast(`${clean} is already in this group`, 'info');
-      }
-    },
-    [showToast],
-  );
-
-  const removeMemberFromGroup = useCallback(
-    (groupId, memberName) => {
-      if (memberName === 'You') return;
-      setState((prev) => {
-        const group = prev.groups.find((g) => g.id === groupId);
-        if (!group) return prev;
-        return {
-          ...prev,
-          groups: prev.groups.map((g) =>
-            g.id === groupId
-              ? { ...g, members: g.members.filter((m) => m !== memberName) }
-              : g,
-          ),
-          activity: appendActivity(prev, {
-            type: 'member',
-            title: `${memberName} removed from ${group.name}`,
-            detail: 'Updated group members',
-            tone: 'coral',
-          }),
-        };
-      });
-      showToast(`${memberName} removed`, 'info');
-    },
-    [showToast],
-  );
-
-  const settleGroup = useCallback(
-    (groupId, method = 'Bank / Cash') => {
-      let settledCount = 0;
-      setState((prev) => {
-        const group = prev.groups.find((g) => g.id === groupId);
-        if (!group) return prev;
-        const targets = prev.expenses.filter((e) => e.groupId === groupId && e.status !== 'settled');
-        settledCount = targets.length;
-        if (settledCount === 0) return prev;
-        return {
-          ...prev,
-          expenses: prev.expenses.map((e) =>
-            e.groupId === groupId && e.status !== 'settled' ? { ...e, status: 'settled' } : e,
-          ),
-          activity: appendActivity(prev, {
-            type: 'settlement',
-            title: `${group.name} settled up`,
-            detail: `${settledCount} expense${settledCount === 1 ? '' : 's'} settled via ${method}`,
-            tone: 'green',
-          }),
-        };
-      });
+  const recordSettlement = useCallback(
+    async (roomId, payload) => {
+      const res = await evenoApi.createSettlement(roomId, payload);
+      await fetchSingleRoom(roomId);
       showToast(
-        settledCount > 0 ? `Settled ${settledCount} expense${settledCount === 1 ? '' : 's'}` : 'Already settled up',
+        payload.status === 'pending'
+          ? 'Pending settlement recorded'
+          : 'Settlement completed',
       );
+      return res.data.settlement;
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  const updateSettlementStatus = useCallback(
+    async (roomId, settlementId, status) => {
+      await evenoApi.updateSettlement(roomId, settlementId, { status });
+      await fetchSingleRoom(roomId);
+      showToast(`Settlement marked ${status}`);
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  const addPersonalExpense = useCallback(
+    async (payload) => {
+      const res = await evenoApi.createPersonalExpense(payload);
+      setPersonalExpenses((prev) => [res.data.personalExpense, ...prev]);
+      showToast('Personal expense added');
+      return res.data.personalExpense;
     },
     [showToast],
   );
 
-  const settleAll = useCallback(
-    (method = 'Bank / Cash') => {
-      let settledCount = 0;
-      setState((prev) => {
-        const targets = prev.expenses.filter((e) => e.status !== 'settled');
-        settledCount = targets.length;
-        if (settledCount === 0) return prev;
-        return {
-          ...prev,
-          expenses: prev.expenses.map((e) =>
-            e.status !== 'settled' ? { ...e, status: 'settled' } : e,
-          ),
-          activity: appendActivity(prev, {
-            type: 'settlement',
-            title: 'All balances settled up',
-            detail: `${settledCount} expense${settledCount === 1 ? '' : 's'} marked settled via ${method}`,
-            tone: 'green',
-          }),
-        };
-      });
-      showToast(
-        settledCount > 0 ? `Settled ${settledCount} expense${settledCount === 1 ? '' : 's'}` : 'Nothing left to settle',
+  const updatePersonalExpense = useCallback(
+    async (id, payload) => {
+      const res = await evenoApi.updatePersonalExpense(id, payload);
+      setPersonalExpenses((prev) =>
+        prev.map((item) => (item._id === id ? res.data.personalExpense : item)),
       );
+      showToast('Personal expense updated');
+      return res.data.personalExpense;
     },
     [showToast],
   );
+
+  const deletePersonalExpense = useCallback(
+    async (id) => {
+      await evenoApi.deletePersonalExpense(id);
+      setPersonalExpenses((prev) => prev.filter((item) => item._id !== id));
+      showToast('Personal expense deleted', 'info');
+    },
+    [showToast],
+  );
+
+  // Room recurring bills CRUD
+  const createRecurringBill = useCallback(
+    async (roomId, payload) => {
+      const res = await evenoApi.createRecurringBill(roomId, payload);
+      await fetchSingleRoom(roomId);
+      const count = res.data.generatedCount || 0;
+      showToast(
+        count > 0
+          ? `Recurring bill created (${count} expense${count === 1 ? '' : 's'} generated)`
+          : 'Recurring bill scheduled',
+      );
+      return res.data.recurringBill;
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  const updateRecurringBill = useCallback(
+    async (roomId, recurringId, payload) => {
+      const res = await evenoApi.updateRecurringBill(roomId, recurringId, payload);
+      await fetchSingleRoom(roomId);
+      showToast(
+        payload.isActive === false
+          ? 'Recurring bill paused'
+          : payload.isActive === true
+            ? 'Recurring bill resumed'
+            : 'Recurring bill updated',
+      );
+      return res.data.recurringBill;
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  const deleteRecurringBill = useCallback(
+    async (roomId, recurringId) => {
+      await evenoApi.deleteRecurringBill(roomId, recurringId);
+      await fetchSingleRoom(roomId);
+      showToast('Recurring bill deleted', 'info');
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  const runDueRoomRecurring = useCallback(
+    async (roomId) => {
+      const res = await evenoApi.runDueRecurringBills(roomId);
+      await fetchSingleRoom(roomId);
+      const count = res.data.generatedCount || 0;
+      showToast(
+        count > 0
+          ? `Generated ${count} due expense${count === 1 ? '' : 's'}`
+          : 'No recurring bills due today',
+        'info',
+      );
+    },
+    [fetchSingleRoom, showToast],
+  );
+
+  // Personal recurring CRUD (expense & income)
+  const refreshPersonal = useCallback(async () => {
+    const [personalRes, recRes] = await Promise.all([
+      evenoApi.listPersonalExpenses(),
+      evenoApi.listRecurringPersonal(),
+    ]);
+    setPersonalExpenses(personalRes.data.personalExpenses || []);
+    setRecurringPersonal(recRes.data.recurringPersonal || []);
+  }, []);
+
+  const createRecurringPersonal = useCallback(
+    async (payload) => {
+      const res = await evenoApi.createRecurringPersonal(payload);
+      await refreshPersonal();
+      const count = res.data.generatedCount || 0;
+      showToast(
+        count > 0
+          ? `Recurring ${payload.type || 'expense'} saved (${count} generated)`
+          : `Recurring ${payload.type || 'expense'} scheduled`,
+      );
+      return res.data.recurringPersonal;
+    },
+    [refreshPersonal, showToast],
+  );
+
+  const updateRecurringPersonal = useCallback(
+    async (recurringId, payload) => {
+      const res = await evenoApi.updateRecurringPersonal(recurringId, payload);
+      await refreshPersonal();
+      showToast(
+        payload.isActive === false
+          ? 'Recurring rule paused'
+          : payload.isActive === true
+            ? 'Recurring rule resumed'
+            : 'Recurring rule updated',
+      );
+      return res.data.recurringPersonal;
+    },
+    [refreshPersonal, showToast],
+  );
+
+  const deleteRecurringPersonal = useCallback(
+    async (recurringId) => {
+      await evenoApi.deleteRecurringPersonal(recurringId);
+      await refreshPersonal();
+      showToast('Recurring rule deleted', 'info');
+    },
+    [refreshPersonal, showToast],
+  );
+
+  const runDuePersonalRecurring = useCallback(async () => {
+    const res = await evenoApi.runDueRecurringPersonal();
+    await refreshPersonal();
+    const count = res.data.generatedCount || 0;
+    showToast(
+      count > 0
+        ? `Generated ${count} due entr${count === 1 ? 'y' : 'ies'}`
+        : 'No recurring items due today',
+      'info',
+    );
+  }, [refreshPersonal, showToast]);
 
   const updateSettings = useCallback(
     (patch, toastMessage = 'Settings saved') => {
-      setState((prev) => ({
+      setSettings((prev) => ({
         ...prev,
-        settings: {
-          ...prev.settings,
-          ...patch,
-          notifications: patch.notifications
-            ? { ...prev.settings.notifications, ...patch.notifications }
-            : prev.settings.notifications,
-          security: patch.security
-            ? { ...prev.settings.security, ...patch.security }
-            : prev.settings.security,
-        },
+        ...patch,
+        notifications: patch.notifications
+          ? { ...prev.notifications, ...patch.notifications }
+          : prev.notifications,
+        security: patch.security
+          ? { ...prev.security, ...patch.security }
+          : prev.security,
       }));
+
+      // Sync profile fields (name, upiId, photoUrl) to backend User document when signed in
+      if (userId && (patch.name !== undefined || patch.upiId !== undefined || patch.photoUrl !== undefined)) {
+        const profilePatch = {};
+        if (patch.name !== undefined) profilePatch.name = patch.name;
+        if (patch.upiId !== undefined) profilePatch.upiId = patch.upiId;
+        if (patch.photoUrl !== undefined) profilePatch.photoUrl = patch.photoUrl;
+        evenoApi.updateMe(profilePatch).catch(() => {});
+      }
+
       if (toastMessage) showToast(toastMessage);
     },
-    [showToast],
+    [userId, showToast],
   );
 
-  const clearAllData = useCallback(() => {
-    setState((prev) => ({
-      ...createInitialState(),
-      settings: {
-        ...createInitialState().settings,
-        name: prev.settings.name,
-        email: prev.settings.email,
-        photoUrl: prev.settings.photoUrl,
-        theme: prev.settings.theme,
-        currency: prev.settings.currency,
-      },
+  const clearLocalSettings = useCallback(() => {
+    setSettings((prev) => ({
+      ...createInitialSettings(authUser),
+      theme: prev.theme,
     }));
-    showToast('All workspace data cleared', 'info');
-  }, [showToast]);
+    showToast('Local preferences cleared', 'info');
+  }, [authUser, showToast]);
 
   return {
-    ...state,
-    groupMap,
+    settings,
+    rooms,
+    roomMap,
+    roomDetails,
+    memberNameMap,
+    expenses,
+    personalExpenses,
+    recurringPersonal,
+    settlements,
+    activity,
     computed,
+    loading,
+    apiError,
     toast,
     dismissToast: () => setToast(null),
     showToast,
+    refreshAll,
+    clearWorkspaceState,
+    createRoom,
+    joinRoomByInviteCode,
+    addMember,
+    deactivateMember,
     addExpense,
     updateExpense,
     deleteExpense,
-    toggleExpenseSettled,
-    createGroup,
-    addMemberToGroup,
-    removeMemberFromGroup,
-    settleGroup,
-    settleAll,
+    recordSettlement,
+    updateSettlementStatus,
+    addPersonalExpense,
+    updatePersonalExpense,
+    deletePersonalExpense,
+    createRecurringBill,
+    updateRecurringBill,
+    deleteRecurringBill,
+    runDueRoomRecurring,
+    createRecurringPersonal,
+    updateRecurringPersonal,
+    deleteRecurringPersonal,
+    runDuePersonalRecurring,
     updateSettings,
-    clearAllData,
+    clearLocalSettings,
   };
 }

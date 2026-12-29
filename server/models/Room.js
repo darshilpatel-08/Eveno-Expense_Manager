@@ -9,6 +9,18 @@ const memberSchema = new mongoose.Schema(
             required: [true, 'Member name is required'],
             trim: true,
         },
+        userId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            index: true,
+            default: null,
+        },
+        email: {
+            type: String,
+            trim: true,
+            lowercase: true,
+            default: '',
+        },
         upiId: {
             type: String,
             trim: true,
@@ -39,6 +51,12 @@ const roomSchema = new mongoose.Schema(
                 message: 'Unsupported currency: {VALUE}',
             },
         },
+        createdBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: [true, 'createdBy is required'],
+            index: true,
+        },
         inviteCode: {
             type: String,
             unique: true,
@@ -48,8 +66,8 @@ const roomSchema = new mongoose.Schema(
         members: {
             type: [memberSchema],
             validate: {
-                validator: (list) => Array.isArray(list) && list.length >= 2,
-                message: 'A room must have at least 2 members',
+                validator: (list) => Array.isArray(list) && list.length >= 1,
+                message: 'A room must have at least 1 member',
             },
         },
     },

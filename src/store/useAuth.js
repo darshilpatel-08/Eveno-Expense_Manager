@@ -1,42 +1,44 @@
 import { useCallback, useEffect, useState } from 'react';
-import { makeId } from './constants.js';
+import { evenoApi, getAuthToken, setAuthToken } from '../services/api.js';
 
-const USERS_KEY = 'eveno-auth-users-v2';
-const SESSION_KEY = 'eveno-auth-session-v2';
+const SESSION_KEY = 'eveno-auth-session-v3';
+const LEGACY_KEYS = [
+  'eveno-app-state-v1',
+  'eveno-app-state-v2',
+  'eveno-app-state-v3',
+  'eveno-auth-users-v1',
+  'eveno-auth-users-v2',
+  'eveno-auth-session-v1',
+  'eveno-auth-session-v2',
+  'eveno-settings-v1',
+];
 
-const DEFAULT_USERS = [];
-
-function loadUsers() {
+function clearLegacyAndSessionStorage() {
   try {
-    const raw = window.localStorage.getItem(USERS_KEY);
-    if (!raw) return DEFAULT_USERS;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_USERS;
+    setAuthToken('');
+    window.localStorage.removeItem(SESSION_KEY);
+    for (const key of LEGACY_KEYS) {
+      window.localStorage.removeItem(key);
+    }
   } catch {
-    return DEFAULT_USERS;
+    // Ignore storage errors
   }
 }
 
 function loadSession() {
   try {
+    const token = getAuthToken();
     const raw = window.localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!token || !raw) return null;
+    return JSON.parse(raw);
   } catch {
     return null;
   }
 }
 
 export function useAuth() {
-  const [users, setUsers] = useState(loadUsers);
   const [user, setUser] = useState(loadSession);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(USERS_KEY, JSON.stringify(users));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [users]);
+  const [checking, setChecking] = useState(() => Boolean(getAuthToken()));
 
   useEffect(() => {
     try {
@@ -50,98 +52,78 @@ export function useAuth() {
     }
   }, [user]);
 
-  const login = useCallback(
-    ({ email, password }) => {
-      const cleanEmail = email.trim().toLowerCase();
-      const found = users.find((u) => u.email.toLowerCase() === cleanEmail);
-      if (!found) {
-        return { ok: false, error: 'No account found with that email.' };
-      }
-      if (found.password !== password) {
-        return { ok: false, error: 'Incorrect password. Please try again.' };
-      }
-      const sessionUser = {
-        id: found.id,
-        name: found.name,
-        email: found.email,
-        provider: found.provider,
-      };
-      setUser(sessionUser);
-      return { ok: true, user: sessionUser };
-    },
-    [users],
-  );
+  // Verify existing token with backend on mount
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      setChecking(false);
+      return;
+    }
 
-  const signup = useCallback(
-    ({ name, email, password }) => {
-      const cleanName = name.trim();
-      const cleanEmail = email.trim().toLowerCase();
-      if (!cleanName) return { ok: false, error: 'Please enter your full name.' };
-      if (!cleanEmail) return { ok: false, error: 'Please enter a valid email.' };
-      if (password.length < 6) {
-        return { ok: false, error: 'Password must be at least 6 characters.' };
-      }
-      if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-        return { ok: false, error: 'An account with this email already exists.' };
-      }
-      const newUser = {
-        id: makeId('user'),
-        name: cleanName,
-        email: cleanEmail,
-        password,
-        provider: 'email',
-      };
-      setUsers((prev) => [...prev, newUser]);
-      const sessionUser = {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        provider: 'email',
-      };
-      setUser(sessionUser);
-      return { ok: true, user: sessionUser };
-    },
-    [users],
-  );
+    let cancelled = false;
+    evenoApi
+      .getMe()
+      .then((res) => {
+        if (!cancelled && res?.data?.user) {
+          setUser(res.data.user);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled && (err.status === 401 || err.status === 403)) {
+          clearLegacyAndSessionStorage();
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
 
-  const signInWithGoogle = useCallback(
-    ({ name, email, picture = '' } = {}) => {
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      if (!cleanEmail) {
-        return { ok: false, error: 'Google account did not return an email address.' };
-      }
-      const existing = users.find((u) => u.email.toLowerCase() === cleanEmail);
-      const targetUser = existing || {
-        id: makeId('user'),
-        name: String(name || '').trim() || cleanEmail.split('@')[0],
-        email: cleanEmail,
-        picture: String(picture || ''),
-        password: '',
-        provider: 'google',
-      };
-      if (!existing) {
-        setUsers((prev) => [...prev, targetUser]);
-      }
-      const sessionUser = {
-        id: targetUser.id,
-        name: targetUser.name,
-        email: targetUser.email,
-        picture: String(picture || targetUser.picture || ''),
-        provider: 'google',
-      };
-      setUser(sessionUser);
-      return { ok: true, user: sessionUser };
-    },
-    [users],
-  );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const login = useCallback(async ({ email, password }) => {
+    try {
+      const res = await evenoApi.login({ email, password });
+      setAuthToken(res.data.token);
+      setUser(res.data.user);
+      return { ok: true, user: res.data.user };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Sign in failed.' };
+    }
+  }, []);
+
+  const signup = useCallback(async ({ name, email, password }) => {
+    try {
+      const res = await evenoApi.signup({ name, email, password });
+      setAuthToken(res.data.token);
+      setUser(res.data.user);
+      return { ok: true, user: res.data.user };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Sign up failed.' };
+    }
+  }, []);
+
+  const signInWithGoogle = useCallback(async (credential) => {
+    try {
+      const res = await evenoApi.googleAuth(credential);
+      setAuthToken(res.data.token);
+      setUser(res.data.user);
+      return { ok: true, user: res.data.user };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Google Sign-In failed.' };
+    }
+  }, []);
 
   const logout = useCallback(() => {
+    clearLegacyAndSessionStorage();
     setUser(null);
   }, []);
 
   return {
     user,
-    users,
+    checking,
     login,
     signup,
     signInWithGoogle,

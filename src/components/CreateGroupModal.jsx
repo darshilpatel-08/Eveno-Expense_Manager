@@ -1,22 +1,33 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
-import { GROUP_COLORS, GROUP_ICONS } from '../store/constants.js';
+import { Plus, Trash2, X } from 'lucide-react';
+import { CURRENCIES } from '../store/constants.js';
 
-export default function CreateGroupModal({ open, onClose, onCreate }) {
+export default function CreateGroupModal({
+  open,
+  onClose,
+  defaultCurrency = 'INR',
+  defaultMemberName = '',
+  defaultMemberUpi = '',
+  onCreate,
+}) {
   const [name, setName] = useState('');
-  const [icon, setIcon] = useState('plane');
-  const [color, setColor] = useState('coral');
-  const [memberInput, setMemberInput] = useState('');
-  const [members, setMembers] = useState([]);
+  const [currency, setCurrency] = useState(defaultCurrency);
+  const [members, setMembers] = useState([
+    { name: defaultMemberName, upiId: defaultMemberUpi },
+  ]);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setName('');
-    setIcon('plane');
-    setColor('coral');
-    setMemberInput('');
-    setMembers([]);
-  }, [open]);
+    setCurrency(defaultCurrency || 'INR');
+    setMembers([
+      { name: defaultMemberName || '', upiId: defaultMemberUpi || '' },
+    ]);
+    setError('');
+    setSubmitting(false);
+  }, [open, defaultCurrency, defaultMemberName, defaultMemberUpi]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -29,36 +40,46 @@ export default function CreateGroupModal({ open, onClose, onCreate }) {
 
   if (!open) return null;
 
-  const addMember = () => {
-    const clean = memberInput.trim();
-    if (!clean) return;
-    if (clean.toLowerCase() === 'you' || members.some((m) => m.toLowerCase() === clean.toLowerCase())) {
-      setMemberInput('');
+  const updateMember = (index, field, value) => {
+    setMembers((prev) =>
+      prev.map((m, idx) => (idx === index ? { ...m, [field]: value } : m)),
+    );
+  };
+
+  const addRow = () => {
+    setMembers((prev) => [...prev, { name: '', upiId: '' }]);
+  };
+
+  const removeRow = (index) => {
+    if (members.length <= 1) return;
+    setMembers((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError('');
+    const cleaned = members
+      .map((m) => ({ name: m.name.trim(), upiId: m.upiId.trim() }))
+      .filter((m) => m.name);
+
+    if (!name.trim()) {
+      setError('Room name is required.');
       return;
     }
-    setMembers((prev) => [...prev, clean]);
-    setMemberInput('');
-  };
-
-  const handleMemberKeyDown = (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      addMember();
+    if (cleaned.length < 1) {
+      setError('Please enter at least 1 member name to create a room.');
+      return;
     }
-  };
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    if (!name.trim()) return;
-    const pendingMember = memberInput.trim();
-    const finalMembers =
-      pendingMember &&
-      pendingMember.toLowerCase() !== 'you' &&
-      !members.some((m) => m.toLowerCase() === pendingMember.toLowerCase())
-        ? [...members, pendingMember]
-        : members;
-    onCreate({ name, icon, color, members: finalMembers });
-    onClose();
+    setSubmitting(true);
+    try {
+      await onCreate({ name: name.trim(), currency, members: cleaned });
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Failed to create room.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -72,49 +93,37 @@ export default function CreateGroupModal({ open, onClose, onCreate }) {
       >
         <div className="modal-header">
           <div>
-            <span className="eyebrow">NEW GROUP</span>
-            <h2 id="group-modal-title">Create an expense group</h2>
+            <span className="eyebrow">NEW ROOM</span>
+            <h2 id="group-modal-title">Create an expense room</h2>
           </div>
           <button className="icon-button" type="button" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
 
+        {error && (
+          <div className="auth-error" role="alert" style={{ marginBottom: 14 }}>
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit}>
-          <label>
-            Group name
-            <input
-              required
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Goa Road Trip"
-            />
-          </label>
-
           <div className="form-grid">
-            <div className="picker-field">
-              <span>Icon</span>
-              <div className="icon-picker">
-                {Object.entries(GROUP_ICONS).map(([key, Icon]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`icon-choice ${icon === key ? 'active' : ''}`}
-                    aria-label={key}
-                    onClick={() => setIcon(key)}
-                  >
-                    <Icon size={18} />
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <label>
-              Color accent
-              <select value={color} onChange={(e) => setColor(e.target.value)}>
-                {GROUP_COLORS.map((c) => (
-                  <option key={c.id} value={c.id}>
+              Room name
+              <input
+                required
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Goa Trip"
+              />
+            </label>
+            <label>
+              Currency
+              <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                {Object.values(CURRENCIES).map((c) => (
+                  <option key={c.code} value={c.code}>
                     {c.label}
                   </option>
                 ))}
@@ -123,40 +132,48 @@ export default function CreateGroupModal({ open, onClose, onCreate }) {
           </div>
 
           <div className="split-field">
-            <span>Members (you are added automatically)</span>
-            <div className="inline-add-row">
-              <input
-                value={memberInput}
-                onChange={(e) => setMemberInput(e.target.value)}
-                onKeyDown={handleMemberKeyDown}
-                placeholder="Add member name..."
-              />
-              <button className="secondary-button" type="button" onClick={addMember}>
-                <Plus size={15} /> Add
+            <div className="split-header">
+              <span>Members (add more later or share invite link)</span>
+              <button className="text-button" type="button" onClick={addRow}>
+                <Plus size={14} /> Add member
               </button>
             </div>
-            <div className="chip-group">
-              <span className="chip-static">You</span>
-              {members.map((member) => (
-                <button
-                  key={member}
-                  type="button"
-                  className="chip-toggle active"
-                  onClick={() => setMembers((prev) => prev.filter((m) => m !== member))}
-                  title="Click to remove"
-                >
-                  {member} <X size={12} />
-                </button>
+            <div className="member-rows-list">
+              {members.map((member, index) => (
+                <div className="member-input-row" key={index}>
+                  <input
+                    required={index === 0}
+                    value={member.name}
+                    onChange={(e) => updateMember(index, 'name', e.target.value)}
+                    placeholder={index === 0 ? 'Your name' : `Member ${index + 1} name`}
+                  />
+                  <input
+                    value={member.upiId}
+                    onChange={(e) => updateMember(index, 'upiId', e.target.value)}
+                    placeholder="UPI ID (optional)"
+                    className="mono-input"
+                  />
+                  {members.length > 1 && (
+                    <button
+                      type="button"
+                      className="icon-action danger"
+                      aria-label="Remove member row"
+                      onClick={() => removeRow(index)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           </div>
 
           <div className="modal-actions">
-            <button className="secondary-button" type="button" onClick={onClose}>
+            <button className="secondary-button" type="button" onClick={onClose} disabled={submitting}>
               Cancel
             </button>
-            <button className="primary-button" type="submit">
-              Create group
+            <button className="primary-button" type="submit" disabled={submitting}>
+              {submitting ? 'Creating...' : 'Create room'}
             </button>
           </div>
         </form>
