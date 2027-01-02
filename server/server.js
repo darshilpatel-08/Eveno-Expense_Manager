@@ -83,6 +83,10 @@ app.use((err, _req, res, _next) => {
     let message = err.message || 'Internal server error';
     let isOperational = Boolean(err.isOperational);
 
+    if (statusCode >= 500) {
+        console.error('Unhandled API error:', err);
+    }
+
     // MongoDB duplicate key error
     if (err.code === 11000) {
         statusCode = 409;
