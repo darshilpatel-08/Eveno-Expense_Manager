@@ -1,4 +1,19 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+function normalizeApiBase(value) {
+  const base = (value || '/api').trim().replace(/\/+$/, '');
+
+  try {
+    const url = new URL(base, 'http://localhost');
+    if (url.pathname === '/') {
+      return `${base}/api`;
+    }
+  } catch {
+    // Keep relative or malformed values unchanged for the existing request behavior.
+  }
+
+  return base;
+}
+
+const API_BASE = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
 const TOKEN_KEY = 'eveno-auth-token-v1';
 
 export function getAuthToken() {
