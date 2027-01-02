@@ -2,7 +2,9 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import express from 'express';
 import { connectDB } from './config/db.js';
+import analyticsRoutes from './routes/analyticsRoutes.js';
 import authRoutes from './routes/authRoutes.js';
+import lodgeRoutes from './routes/lodgeRoutes.js';
 import personalExpenseRoutes from './routes/personalExpenseRoutes.js';
 import roomRoutes from './routes/roomRoutes.js';
 import { runDueRecurringBills, runDueRecurringPersonal } from './services/recurringRunner.js';
@@ -10,13 +12,39 @@ import { AppError } from './utils/AppError.js';
 
 dotenv.config();
 
+const normalizeOrigin = (value) => value.trim().replace(/\/+$/, '');
+const defaultAllowedOrigins = [
+    'http://localhost:5173',
+    'http://localhost:3000',
+    'https://eveno-expensemanager0.vercel.app',
+    'https://eveno.darshilpatel.tech',
+];
+const configuredOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+const allowedOrigins = new Set(
+    [...defaultAllowedOrigins, ...configuredOrigins].map(normalizeOrigin),
+);
+
 process.on('uncaughtException', (err) => {
     console.error('UNCAUGHT EXCEPTION! Shutting down...', err.name, err.message);
     process.exit(1);
 });
 
 const app = express();
-app.use(cors());
+app.use(
+    cors({
+        origin(origin, callback) {
+            if (!origin || allowedOrigins.has(normalizeOrigin(origin))) {
+                callback(null, true);
+                return;
+            }
+
+            callback(new AppError(`CORS: origin not allowed: ${origin}`, 403));
+        },
+    }),
+);
 app.use(express.json());
 
 app.get('/', (_req, res) => {
@@ -29,6 +57,7 @@ app.get('/', (_req, res) => {
             auth: '/api/auth',
             rooms: '/api/rooms',
             personalExpenses: '/api/personal-expenses',
+            analytics: '/api/analytics/expenses',
         },
     });
 });
@@ -40,6 +69,8 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/personal-expenses', personalExpenseRoutes);
+app.use('/api/expenses/lodge', lodgeRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 // 404 handler (compatible with Express 4 and 5)
 app.use((req, _res, next) => {
@@ -82,11 +113,30 @@ app.use((err, _req, res, _next) => {
         isOperational = true;
     }
 
+    // Multer file upload errors
+    if (err.name === 'MulterError') {
+        statusCode = 400;
+        message =
+            err.code === 'LIMIT_FILE_SIZE'
+                ? 'Receipt image exceeds the 5 MB size limit.'
+                : err.message || 'Invalid file upload.';
+        isOperational = true;
+    }
+
+    // Propagate Retry-After header when present (e.g. Groq / AI rate limits)
+    if (statusCode === 429 && err.retryAfterSeconds) {
+        res.set('Retry-After', String(err.retryAfterSeconds));
+    }
+
     const isProduction = process.env.NODE_ENV === 'production';
     const responseBody = {
         status: `${statusCode}`.startsWith('4') ? 'fail' : 'error',
         message: isProduction && !isOperational ? 'Something went wrong' : message,
     };
+
+    if (err.retryAfterSeconds) {
+        responseBody.retryAfterSeconds = err.retryAfterSeconds;
+    }
 
     if (!isProduction) {
         responseBody.stack = err.stack;
